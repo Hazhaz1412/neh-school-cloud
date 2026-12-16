@@ -1,0 +1,131 @@
+# Kiến trúc — NEH School Online
+
+Toàn bộ hạ tầng viết bằng Terraform, chạy serverless trong tài khoản AWS `227281812960`, region
+`ap-southeast-1` (Singapore), gói FREE (credit ~200 USD, hạn 2027-04-14). Không có EC2, không có máy chủ
+để vá; mọi thứ tính tiền theo lượt gọi và nằm gọn trong free tier/credit.
+
+## Sơ đồ
+
+```
+                        Người chơi (game Godot / trình duyệt)
+                                      │  HTTPS
+                                      ▼
+                        ┌───────────────────────────┐
+                        │  CloudFront (PriceClass 200)│
+                        │  WAF: managed rules + rate │  us-east-1 scope CLOUDFRONT
+                        └───────┬──────────────┬─────┘
+                     /*         │              │  /api/*
+                                ▼              ▼
+                   S3 (private, OAC)      API Gateway HTTP API ($default)
+                   - index.html, app.js   - JWT authorizer (Cognito)
+                   - config.js (TF)       - throttle 25 rps / burst 50
+                   - snapshots/*.json     - access logs JSON
+                                               │ AWS_PROXY
+                                               ▼
+                     ┌──────────────────── Lambda (Node 22, arm64) ────────────────────┐
+                     │ api-health · api-shop · api-news · api-leaderboard · api-me      │
+                     │ api-save · api-score · api-shop-buy · api-orders · api-chat     │
+                     │ api-presence · api-telemetry · api-admin · api-rooms            │
+                     └──────┬───────────────┬───────────────┬──────────────┬───────────┘
+                            │               │               │              │
+                  Cognito JWT      DynamoDB (10 bảng)   SQS telemetry   Step Functions
+                  + PreSignUp      + Streams (Orders)   (+ DLQ)          neh-checkout
+                  trigger          + TTL (chat, rooms)        │               │
+                            │                                ▼               │
+                            │                       telemetry-consumer       │  direct
+                            │                       → Stats + CloudWatch    │  service
+                            │                                              │  integration
+                            │   ┌──────────── WebSocket API (prod) ◄───────┘
+                            │   │  $connect (authorizer Lambda, JWT)
+                            │   │  $disconnect · $default (chat/ping/presence/room_chat)
+                            │   ▼
+                            │  Connections table  ◄── events-fanout Lambda ◄── EventBridge bus
+                            │                                              neh-school-events
+                            │                                              (rule + archive 7d)
+                            │  EventBridge Scheduler (giờ VN):
+                            │   - 00:05 mỗi ngày: job-rotate-shop  → S3/ShopItems + EventBridge
+                            │   - mỗi giờ:        job-snapshot      → S3 snapshots + CloudFront invalidation
+                            │   - 03:30 Chủ nhật: job-cleanup       → xoá connection cũ, đơn treo
+                            ▼
+                  CloudWatch: 5 alarm → SNS neh-school-alerts; dashboard; log groups (retention 14 ngày)
+                  AWS Budgets: ngân sách 10 USD/tháng → cùng SNS topic
+                  X-Ray: tracing cho mọi Lambda + Step Functions
+                  Secrets Manager: neh-school/admin (x-admin-key) · SSM Parameter Store: config + ws-endpoint
+```
+
+## Dịch vụ AWS dùng (21)
+
+| Dịch vụ | Dùng để làm gì trong NEH School Online |
+| --- | --- |
+| Amazon Cognito | User pool `neh-school-players`, app client `neh-school-game-client` (USER_PASSWORD_AUTH), Pre Sign-Up Lambda tự xác nhận tài khoản, access token JWT 60 phút. |
+| API Gateway — HTTP API | Toàn bộ `/api/*` dưới `$default` stage: 22 route, JWT authorizer cho `/api/me*`, `/api/orders*`, `/api/shop/buy`, `/api/rooms*`; throttle; access log JSON. |
+| API Gateway — WebSocket API | Kênh chat + presence + sự kiện phòng. `$connect` có Lambda REQUEST authorizer xác thực token Cognito. |
+| AWS Lambda | 25 hàm Node.js 22 arm64 (esbuild bundle, X-Ray Active): API, trigger Cognito, authorizer WS, WS handlers, stream/SQS consumer, 3 job định kỳ. |
+| Amazon DynamoDB | 10 bảng on-demand: `players, saves, inventory, shop-items, orders, leaderboard, chat (TTL), connections, news, stats, rooms (TTL)` — thực tế 11 bảng, tất cả PAY_PER_REQUEST. |
+| DynamoDB Streams | Stream `NEW_AND_OLD_IMAGES` trên `orders` → `orders-stream` đếm đơn hoàn tất/thất bại vào `stats` + custom metric. |
+| AWS Step Functions | State machine `neh-checkout`: giữ kho → trừ tiền → cấp đồ → hoàn tất đơn → phát EventBridge; Catch hoàn tiền/trả kho (`RefundFunds`, `ReleaseStock`) trước khi `Fail`. Direct service integration (không Lambda trung gian). |
+| Amazon EventBridge | Bus riêng `neh-school-events`: rule `neh-school-fanout` (OrderCompleted, ShopRotated, NewsPublished, RoomUpdated) → Lambda fan-out; archive 7 ngày. |
+| EventBridge Scheduler | 3 lịch giờ `Asia/Ho_Chi_Minh`: xoay hàng tiệm 00:05, snapshot xếp hạng mỗi giờ, dọn dẹp 03:30 Chủ nhật. |
+| Amazon SQS | `neh-school-telemetry` (visibility 30s, retention 4 ngày) + DLQ `neh-school-telemetry-dlq` (maxReceiveCount 3); Lambda event source mapping. |
+| Amazon SNS | Topic `neh-school-alerts`: đích của 5 CloudWatch alarm + AWS Budgets; có thể thêm email qua `alert_email`. |
+| Amazon S3 | Bucket `neh-school-site-227281812960` (private, versioning, SSE-S3): web show-tech + `config.js` do Terraform render + `snapshots/leaderboard.json`. |
+| Amazon CloudFront | Phân phối web + đưa `/api/*` về HTTP API cùng origin (không CORS trên trình duyệt); OAC; SecurityHeadersPolicy; lỗi 403/404 → `index.html`. |
+| AWS WAF | Web ACL `neh-school-edge` (us-east-1, scope CLOUDFRONT): `AWSManagedRulesCommonRuleSet`, `AWSManagedRulesKnownBadInputsRuleSet`, rate-based 2000 req/5 phút. Tắt bằng `enable_waf=false`. |
+| AWS X-Ray | Tracing bật trên mọi Lambda và Step Functions. |
+| Amazon CloudWatch | Log group có retention cho Lambda/API/SFN; 5 alarm (API 5xx, lỗi shop-buy, lỗi orders-stream, DLQ có message, lỗi WS) → SNS; dashboard `neh-school-online`; custom metric `NEH/Shop` + `NEH/Game`. |
+| AWS Secrets Manager | Secret `neh-school/admin` (random 40 ký tự) = `x-admin-key` cho `/api/admin/*`. |
+| AWS Systems Manager | Parameter Store: `/neh-school/online/enabled`, `/neh-school/online/config`, `/neh-school/ws-endpoint` (endpoint WS đọc lúc cold start). |
+| AWS Budgets | `neh-school-monthly` 10 USD/tháng, cảnh báo 50% forecast, 80% actual, 100% actual → SNS. |
+| AWS IAM | 6 role Lambda (api, ws, triggers, jobs, authorizer, presignup) + role Step Functions + role Scheduler + role API Gateway logs; policy tối thiểu quyền. |
+| Amazon Cognito (trigger) / Lambda Permission | Quyền để Cognito, API Gateway, EventBridge gọi Lambda. |
+| AWS SES (tuỳ chọn, đang tắt) | `enable_ses=false` — bật khi có identity đã verify để gửi email hoá đơn. |
+
+## Luồng mua hàng (Step Functions)
+
+1. `POST /api/shop/buy {itemId, qty}` → `api-shop-buy` tạo đơn `PENDING` (DynamoDB `orders`) rồi `StartExecution` với input `{orderId, playerId, itemId, qty, total(=string), negQty, now, eventDetail}`.
+2. `ReserveStock` — `dynamodb:updateItem` `shop-items`: `ADD stock :negQty` với điều kiện `attribute_not_exists(stock) OR stock < 0 OR stock >= :qty`. Thiếu hàng → `OutOfStock` → `MarkFailed(OUT_OF_STOCK)`.
+3. `ReserveFunds` — `dynamodb:updateItem` `players`: `SET money = money - :total` với điều kiện `money >= :total`. Thiếu tiền → `InsufficientFunds` → `ReleaseStock` → `MarkFailed(INSUFFICIENT_FUNDS)`.
+4. `GrantItem` — `inventory`: `ADD qty :qty`. Lỗi bất kỳ → `InternalError` → `RefundFunds` → `ReleaseStock` → `MarkFailed(INTERNAL_ERROR)`.
+5. `CompleteOrder` — `orders`: `status = COMPLETED`. Lỗi → hoàn tiền/trả kho.
+6. `PublishEvent` — `events:putEvents` detail-type `OrderCompleted`.
+7. EventBridge rule → `events-fanout` → WebSocket báo cho đúng người chơi (`{type:"order", status:"COMPLETED"}`).
+8. DynamoDB Streams → `orders-stream` cộng `stats` (`orders_completed` / `orders_failed`) + CloudWatch `OrdersCompleted/OrdersFailed`.
+
+Khách chờ bằng cách poll `GET /api/orders/{orderId}` (trạng thái `PENDING → COMPLETED | FAILED` có `failReason`).
+
+## Luồng phòng ("Chơi mạng")
+
+- Bảng `neh-rooms`: mỗi phòng 1 item (`roomId` = mã 4 ký tự, ví dụ `K7QM`), `members` là list (tối đa 8), TTL 6 giờ.
+- `POST /api/rooms` tạo phòng (chủ phòng = người gọi); `GET /api/rooms` danh sách phòng mở; `GET /api/rooms/{code}`; `POST .../join` (điều kiện `size(members) < maxPlayers`), `.../leave` (chủ rời → đóng phòng), `.../ready`, `.../start` (chỉ chủ phòng, `OPEN → PLAYING`).
+- Mỗi thay đổi phát `RoomUpdated` lên bus → `events-fanout` gửi `{type:"room", code, event, ...}` tới WebSocket của mọi thành viên.
+- Chat phòng: WebSocket action `room_chat {room, text}` (chỉ thành viên; lưu vào `chat` với `roomId = room#<CODE>`, TTL 7 ngày; phát lại chỉ cho thành viên). Lịch sử: `GET /api/chat?room=CODE`.
+- Game Godot: menu **Chơi mạng** → `scripts/online/online_panel.gd` (tạo phòng / tìm phòng / vào mã / sẵn sàng / bắt đầu / chat). **Cửa hàng** dùng cùng client, cùng ví với tài khoản.
+
+## Bảo mật / quyền
+
+- Người chơi chỉ có token Cognito; mọi route ghi dữ liệu cá nhân nằm sau JWT authorizer. `playerId` luôn lấy từ `sub` trong token, không tin body.
+- `/api/admin/*` cần header `x-admin-key`, so sánh constant-time với secret trong Secrets Manager (không log khoá).
+- `/api/telemetry` công khai nhưng chỉ nhận tên sự kiện hợp lệ, đẩy vào SQS; consumer chỉ ghi `stats`.
+- Không lưu IP, không log body; access log chỉ có method/route/status/thời gian.
+- IAM: mỗi nhóm Lambda một role, bảng/ARN cụ thể; `execute-api:ManageConnections` dùng wildcard theo account để tránh vòng lặp phụ thuộc Terraform (API ↔ Lambda).
+
+## Chi phí ước tính (ap-southeast-1, tải nhỏ)
+
+| Khoản | /tháng |
+| --- | --- |
+| AWS WAF (1 WebACL + 2 managed rule group + request) | ~7.00 USD |
+| Secrets Manager (1 secret) | 0.40 USD |
+| CloudWatch custom metric (2 metric) | 0.60 USD |
+| Lambda / API Gateway / DynamoDB / Step Functions / SQS / SNS / EventBridge / Scheduler / S3 / CloudFront / Cognito / X-Ray | ~0 (trong free tier / credit, vài cent nếu vượt) |
+| **Tổng (WAF bật)** | **~8 USD/tháng** |
+| **Tổng (WAF tắt: `enable_waf=false`)** | **~1 USD/tháng** |
+
+Credit ~200 USD (hết hạn 2027-04-14) đủ dùng tới hạn mà không phát sinh tiền. Sau khi hết hạn, tài khoản
+FREE bị treo nếu không nâng lên Paid — cần quyết định trước 2027-04-14 (hoặc `terraform destroy`).
+
+## Huỷ
+
+```sh
+terraform -chdir=infra destroy       # xoá toàn bộ stack chính (giữ state bucket + lock table)
+terraform -chdir=infra/bootstrap destroy
+```

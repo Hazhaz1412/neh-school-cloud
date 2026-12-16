@@ -1,0 +1,16 @@
+# deps and Lambda bundles (rebuilt by scripts/build.mjs)
+backend/node_modules/
+backend/dist/
+
+# Terraform working files
+infra/.terraform/
+infra/bootstrap/.terraform/
+infra/*.tfstate
+infra/*.tfstate.*
+infra/bootstrap/*.tfstate
+infra/bootstrap/*.tfstate.*
+*.tfplan
+
+# local config
+.env
+*.local.json

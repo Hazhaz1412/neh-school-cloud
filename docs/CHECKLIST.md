@@ -1,0 +1,69 @@
+# Checklist kiểm tra lại (chạy mỗi lần quay lại)
+
+Mọi lệnh chạy từ gốc repo `neh-school-cloud`, trừ khi ghi khác.
+`export AWS_PROFILE=astrialtech AWS_DEFAULT_REGION=ap-southeast-1`
+
+## 0. Tài khoản / quyền
+
+```sh
+aws sts get-caller-identity        # Account phải là 227281812960, user/huan
+aws freetier get-account-plan-state # còn credit, hạn 2027-04-14
+```
+
+## 1. Hạ tầng as-code
+
+```sh
+terraform -chdir=infra/bootstrap state list
+terraform -chdir=infra validate
+node scripts/build.mjs              # build lại Lambda dist
+terraform -chdir=infra plan -detailed-exitcode   # phải exit 0 (không có thay đổi)
+```
+
+## 2. Test backend
+
+```sh
+cd backend && npm test && cd ..
+```
+
+## 3. URL đang sống
+
+```sh
+SITE=$(terraform -chdir=infra output -raw site_url)
+curl -sI "$SITE/" | head -1                  # HTTP/2 200
+curl -s "$SITE/api/health"                   # {"ok":true,...}
+node scripts/smoke.mjs "$SITE"               # toàn bộ PASS, exit 0
+```
+
+## 4. Dấu vết trong AWS
+
+```sh
+aws dynamodb list-tables --query 'TableNames' --output text
+aws lambda list-functions --query 'Functions[].FunctionName' --output text | tr '\t' '\n' | grep neh-
+aws sfn list-state-machines --query 'stateMachines[].name' --output text
+aws scheduler list-schedules --query 'Schedules[].Name' --output text
+aws events list-rules --event-bus-name neh-events --query 'Rules[].Name' --output text
+aws cloudfront list-distributions --query 'DistributionList.Items[].DomainName' --output text
+aws cloudwatch describe-alarms --alarm-name-prefix neh- --query 'MetricAlarms[].[AlarmName,StateValue]' --output text
+aws budgets describe-budgets --account-id 227281812960 --query 'Budgets[].BudgetName' --output text
+aws logs describe-log-groups --log-group-name-prefix /aws/lambda/neh- --query 'logGroups[].[logGroupName,retentionInDays]' --output text
+```
+
+## 5. Tích hợp game
+
+```sh
+cd /home/huan/Coding/game_kltn/NEH-School
+godot --headless --path . --script tools/validate_cloud.gd   # PASS hết
+```
+
+## 6. Chi phí
+
+```sh
+aws ce get-cost-and-usage --time-period Start=$(date -u +%Y-%m-01),End=$(date -u +%Y-%m-%d) \
+  --granularity MONTHLY --metrics UnblendedCost
+```
+
+## Việc thường làm khi sửa
+
+- Sửa Lambda → `node scripts/build.mjs && terraform -chdir=infra apply -auto-approve`
+- Sửa web → `./scripts/deploy_web.sh` (sync S3 + invalidate CloudFront)
+- Sửa backend xong luôn chạy `npm test` trong `backend/`.

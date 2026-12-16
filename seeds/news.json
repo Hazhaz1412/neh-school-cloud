@@ -1,0 +1,17 @@
+[
+  {
+    "kind": "tin",
+    "title": "Bảng tin trực tuyến đã mở",
+    "body": "Từ hôm nay, tin của thành phố được cập nhật trên cổng trực tuyến. Ai có tài khoản học sinh đều đọc được, kể cả lúc đang ở trong trường."
+  },
+  {
+    "kind": "tiệm",
+    "title": "Tiệm Không Tên nhận đơn qua mạng",
+    "body": "Chủ tiệm không nói tên nhưng chịu nhận đơn đặt trước. Đơn đi qua một quy trình riêng: giữ hàng, trừ tiền, rồi mới giao. Thiếu tiền thì đơn trả lại, không ai mất gì."
+  },
+  {
+    "kind": "xếp hạng",
+    "title": "Bảng xếp hạng học sinh",
+    "body": "Ai ra khỏi trường nhanh nhất, ai thắng nhiều ván cờ nhất — tất cả nằm chung một bảng xếp hạng, cập nhật mỗi khi có kỷ lục mới."
+  }
+]

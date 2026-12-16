@@ -1,0 +1,230 @@
+{
+  "Comment": "NEH School checkout: reserve stock, reserve money, grant item, complete order, publish event. Failures compensate (refund money, release stock) before failing the order.",
+  "StartAt": "ReserveStock",
+  "States": {
+    "ReserveStock": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${SHOP_TABLE}",
+        "Key": { "itemId": { "S.$": "$.itemId" } },
+        "UpdateExpression": "SET updatedAt = :now ADD stock :negQty",
+        "ConditionExpression": "attribute_not_exists(stock) OR stock < :zero OR stock >= :qty",
+        "ExpressionAttributeValues": {
+          ":negQty": { "N.$": "$.negQty" },
+          ":qty": { "N.$": "$.qty" },
+          ":zero": { "N": "0" },
+          ":now": { "N.$": "$.now" }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["DynamoDB.ProvisionedThroughputExceededException", "DynamoDB.ThrottlingException", "DynamoDB.RequestLimitExceeded"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["DynamoDB.ConditionalCheckFailedException"],
+          "ResultPath": "$.failure",
+          "Next": "OutOfStock"
+        }
+      ],
+      "Next": "ReserveFunds"
+    },
+    "OutOfStock": {
+      "Type": "Pass",
+      "Result": { "failReason": "OUT_OF_STOCK" },
+      "ResultPath": "$.failure",
+      "Next": "MarkFailed"
+    },
+    "ReserveFunds": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${PLAYERS_TABLE}",
+        "Key": { "playerId": { "S.$": "$.playerId" } },
+        "UpdateExpression": "SET money = money - :total, updatedAt = :now",
+        "ConditionExpression": "attribute_exists(playerId) AND money >= :total",
+        "ExpressionAttributeValues": {
+          ":total": { "N.$": "$.total" },
+          ":now": { "N.$": "$.now" }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["DynamoDB.ProvisionedThroughputExceededException", "DynamoDB.ThrottlingException", "DynamoDB.RequestLimitExceeded"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["DynamoDB.ConditionalCheckFailedException"],
+          "ResultPath": "$.failure",
+          "Next": "InsufficientFunds"
+        }
+      ],
+      "Next": "GrantItem"
+    },
+    "InsufficientFunds": {
+      "Type": "Pass",
+      "Result": { "failReason": "INSUFFICIENT_FUNDS" },
+      "ResultPath": "$.failure",
+      "Next": "ReleaseStock"
+    },
+    "GrantItem": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${INVENTORY_TABLE}",
+        "Key": {
+          "playerId": { "S.$": "$.playerId" },
+          "itemId": { "S.$": "$.itemId" }
+        },
+        "UpdateExpression": "SET #n = :name, updatedAt = :now ADD qty :qty",
+        "ExpressionAttributeNames": { "#n": "name" },
+        "ExpressionAttributeValues": {
+          ":name": { "S.$": "$.itemName" },
+          ":now": { "N.$": "$.now" },
+          ":qty": { "N.$": "$.qty" }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["DynamoDB.ProvisionedThroughputExceededException", "DynamoDB.ThrottlingException", "DynamoDB.RequestLimitExceeded"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 3,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.failure",
+          "Next": "InternalError"
+        }
+      ],
+      "Next": "CompleteOrder"
+    },
+    "InternalError": {
+      "Type": "Pass",
+      "Result": { "failReason": "INTERNAL_ERROR" },
+      "ResultPath": "$.failure",
+      "Next": "RefundFunds"
+    },
+    "RefundFunds": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${PLAYERS_TABLE}",
+        "Key": { "playerId": { "S.$": "$.playerId" } },
+        "UpdateExpression": "SET money = money + :total, updatedAt = :now",
+        "ExpressionAttributeValues": {
+          ":total": { "N.$": "$.total" },
+          ":now": { "N.$": "$.now" }
+        }
+      },
+      "ResultPath": null,
+      "Next": "ReleaseStock"
+    },
+    "ReleaseStock": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${SHOP_TABLE}",
+        "Key": { "itemId": { "S.$": "$.itemId" } },
+        "UpdateExpression": "ADD stock :qty",
+        "ExpressionAttributeValues": {
+          ":qty": { "N.$": "$.qty" }
+        }
+      },
+      "ResultPath": null,
+      "Next": "MarkFailed"
+    },
+    "MarkFailed": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${ORDERS_TABLE}",
+        "Key": { "orderId": { "S.$": "$.orderId" } },
+        "UpdateExpression": "SET #s = :failed, failReason = :reason, updatedAt = :now",
+        "ExpressionAttributeNames": { "#s": "status" },
+        "ExpressionAttributeValues": {
+          ":failed": { "S": "FAILED" },
+          ":reason": { "S.$": "$.failure.failReason" },
+          ":now": { "N.$": "$.now" }
+        }
+      },
+      "ResultPath": null,
+      "Next": "OrderFailed"
+    },
+    "OrderFailed": {
+      "Type": "Fail",
+      "Error": "OrderFailed",
+      "Cause": "Order could not be completed; the order record holds the failReason."
+    },
+    "CompleteOrder": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:updateItem",
+      "Parameters": {
+        "TableName": "${ORDERS_TABLE}",
+        "Key": { "orderId": { "S.$": "$.orderId" } },
+        "UpdateExpression": "SET #s = :completed, completedAt = :now, updatedAt = :now",
+        "ConditionExpression": "attribute_exists(orderId)",
+        "ExpressionAttributeNames": { "#s": "status" },
+        "ExpressionAttributeValues": {
+          ":completed": { "S": "COMPLETED" },
+          ":now": { "N.$": "$.now" }
+        }
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["DynamoDB.ProvisionedThroughputExceededException", "DynamoDB.ThrottlingException"],
+          "IntervalSeconds": 1,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.failure",
+          "Next": "InternalError"
+        }
+      ],
+      "Next": "PublishEvent"
+    },
+    "PublishEvent": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::events:putEvents",
+      "Parameters": {
+        "Entries": [
+          {
+            "Source": "neh.checkout",
+            "DetailType": "OrderCompleted",
+            "EventBusName": "${BUS_NAME}",
+            "Detail.$": "States.JsonToString($.eventDetail)"
+          }
+        ]
+      },
+      "ResultPath": null,
+      "Retry": [
+        {
+          "ErrorEquals": ["Events.ThrottlingException", "States.TaskFailed"],
+          "IntervalSeconds": 2,
+          "MaxAttempts": 2,
+          "BackoffRate": 2.0
+        }
+      ],
+      "End": true
+    }
+  }
+}

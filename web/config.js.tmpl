@@ -1,0 +1,10 @@
+// Runtime config injected by Terraform into config.js (served from S3, same origin as /api).
+window.NEH_CONFIG = {
+  region: "${region}",
+  userPoolId: "${user_pool}",
+  clientId: "${client_id}",
+  wsUrl: "${ws_url}",
+  siteUrl: "${site_url}",
+  apiBase: "/api",
+  version: "${version}"
+};

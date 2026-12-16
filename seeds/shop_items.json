@@ -1,0 +1,110 @@
+[
+  {
+    "itemId": "pin",
+    "name": "Pin",
+    "desc": "Thêm 50% pin cho đèn và máy ảnh.",
+    "kind": "battery",
+    "price": 30,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "so-cuu",
+    "name": "Sơ cứu",
+    "desc": "Hồi 30 sức khỏe.",
+    "kind": "medicine",
+    "price": 40,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "phan",
+    "name": "Phấn",
+    "desc": "Ném ra để dụ tiếng động.",
+    "kind": "chalk",
+    "price": 10,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "be-khoa",
+    "name": "Bộ bẻ khóa",
+    "desc": "Mấy cây móc thép mỏng, cuộn trong miếng vải dầu.",
+    "kind": "lockpick",
+    "price": 90,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "day-thung",
+    "name": "Dây thừng",
+    "desc": "Dây dù mười lăm mét, có móc sắt ở đầu.",
+    "kind": "rope",
+    "price": 60,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "den-pin",
+    "name": "Đèn pin",
+    "desc": "Đèn pin cũ của bác bảo vệ — sáng hơn, tốn pin hơn.",
+    "kind": "torch",
+    "price": 75,
+    "stock": -1,
+    "rotation": true
+  },
+  {
+    "itemId": "may-anh",
+    "name": "Máy ảnh",
+    "desc": "Máy ảnh nhỏ, chụp đêm được một tấm.",
+    "kind": "camera",
+    "price": 100,
+    "stock": -1,
+    "rotation": true
+  },
+  {
+    "itemId": "gang-tay",
+    "name": "Găng tay cao su",
+    "desc": "Bớt in dấu vân tay ở tay nắm cửa.",
+    "kind": "gloves",
+    "price": 25,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "kinh-lom",
+    "name": "Kính lúp",
+    "desc": "Đọc chữ nhỏ trên giấy tờ cũ.",
+    "kind": "lens",
+    "price": 45,
+    "stock": -1,
+    "rotation": true
+  },
+  {
+    "itemId": "so-tay",
+    "name": "Sổ tay bìa da",
+    "desc": "Ghi chép bằng chứng theo thứ tự.",
+    "kind": "notebook",
+    "price": 35,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "bang-dinh",
+    "name": "Băng dính giấy",
+    "desc": "Dán mép cửa cho khỏi kêu.",
+    "kind": "tape",
+    "price": 15,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "tram-sac",
+    "name": "Trạm sạc dự phòng",
+    "desc": "Sạc đầy pin đèn và máy ảnh một lần. Hàng hiếm, chỉ có vài cái.",
+    "kind": "charger",
+    "price": 55,
+    "stock": 5,
+    "rotation": true
+  }
+]

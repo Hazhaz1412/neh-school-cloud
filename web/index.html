@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NEH School · Cổng Trường Trực Tuyến</title>
+  <meta name="description" content="NEH School Online — hạ tầng serverless trên AWS cho trò chơi NEH School (demo show-tech)">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="logo.svg" alt="" class="crest" width="44" height="44">
+      <div>
+        <h1>NEH SCHOOL <span>·</span> CỔNG TRƯỜNG TRỰC TUYẾN</h1>
+        <p class="sub">Hệ thống trực tuyến của Trường THPT NEH — demo show-tech trên AWS</p>
+      </div>
+    </div>
+    <div class="status" id="health-status"><span class="dot"></span><span id="health-text">đang kiểm tra…</span></div>
+  </header>
+
+  <nav class="tabs" aria-label="Điều hướng">
+    <a href="#shop">Tiệm</a>
+    <a href="#bag">Túi đồ &amp; Lưu</a>
+    <a href="#board">Xếp hạng</a>
+    <a href="#news">Bảng tin</a>
+    <a href="#chat">Chat</a>
+    <a href="#infra">Hạ tầng AWS</a>
+  </nav>
+
+  <main>
+    <section class="card auth" id="auth-card">
+      <div id="auth-view"></div>
+    </section>
+
+    <section class="card" id="shop">
+      <div class="card-head">
+        <h2>Tiệm Không Tên · trực tuyến</h2>
+        <button class="ghost" id="shop-reload" type="button">Tải lại</button>
+      </div>
+      <p class="hint">Hàng xoay vòng đổi mỗi ngày lúc 00:05 (EventBridge Scheduler → Lambda → EventBridge → WebSocket).</p>
+      <div id="shop-grid" class="grid"></div>
+    </section>
+
+    <section class="card" id="bag">
+      <div class="card-head"><h2>Túi đồ</h2></div>
+      <div id="bag-list" class="list"></div>
+      <div class="card-head spaced"><h2>Lưu tiến trình trên mây</h2></div>
+      <p class="hint">Bản lưu lưu ở DynamoDB, có kiểm tra phiên bản (optimistic lock) để không ghi đè nhầm.</p>
+      <textarea id="save-text" rows="7" spellcheck="false">{
+  "chapter": "night1",
+  "money": 300,
+  "evidence": ["badge", "ledger"],
+  "gear": { "torch": true, "chalk": 2 }
+}</textarea>
+      <div class="row">
+        <button id="save-btn" type="button">Lưu lên mây</button>
+        <button id="load-btn" class="ghost" type="button">Tải bản lưu</button>
+        <span class="muted" id="save-status">chưa tải</span>
+      </div>
+    </section>
+
+    <section class="card" id="board">
+      <div class="card-head">
+        <h2>Bảng xếp hạng</h2>
+        <select id="board-select" aria-label="Bảng"></select>
+      </div>
+      <div id="board-list" class="list"></div>
+      <div class="row spaced">
+        <label class="muted" for="score-input">Gửi điểm thử</label>
+        <input id="score-input" type="number" min="0" step="1" placeholder="điểm">
+        <button id="score-btn" type="button">Gửi</button>
+        <span class="muted" id="score-status"></span>
+      </div>
+    </section>
+
+    <section class="card" id="news">
+      <div class="card-head"><h2>Bảng tin thành phố</h2></div>
+      <div id="news-list" class="list"></div>
+    </section>
+
+    <section class="card" id="chat">
+      <div class="card-head">
+        <h2>Sân trường · chat trực tiếp</h2>
+        <span class="muted" id="ws-status">chưa kết nối</span>
+      </div>
+      <div id="chat-log" class="chat-log" aria-live="polite"></div>
+      <form id="chat-form" class="row">
+        <input id="chat-input" type="text" maxlength="280" placeholder="Nhập tin nhắn (tối đa 280 ký tự)" autocomplete="off">
+        <button type="submit">Gửi</button>
+      </form>
+    </section>
+
+    <section class="card" id="infra">
+      <div class="card-head"><h2>Hạ tầng AWS đang chạy</h2></div>
+      <div id="infra-grid" class="grid infra"></div>
+      <p class="hint">Toàn bộ hạ tầng viết bằng Terraform: <code>infra/</code>. Ảnh chụp bảng xếp hạng tĩnh:
+        <a href="snapshots/leaderboard.json" target="_blank" rel="noopener">snapshots/leaderboard.json</a> (S3 + CloudFront).</p>
+    </section>
+  </main>
+
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <footer>
+    <p>NEH School Online · Cognito · API Gateway · Lambda · DynamoDB · Step Functions · EventBridge · S3 · CloudFront · WAF · X-Ray · CloudWatch</p>
+  </footer>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
