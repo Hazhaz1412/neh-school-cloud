@@ -3,13 +3,16 @@
 Backend cho phần **online** của game NEH School, as-code bằng Terraform trên AWS: serverless (Cognito,
 API Gateway HTTP/WS, Lambda, DynamoDB, Step Functions, EventBridge, SQS/SNS, S3/CloudFront, WAF) cho
 tài khoản, ví, cửa hàng + **skin**, lưu tiến trình mây, xếp hạng, bảng tin, chat, và một **máy chủ game
-Godot headless trên EC2** cho sảnh chờ + màn Đêm 1 chơi chung (bắt/nhốt/cứu thật giữa nhiều người).
+Godot headless trên EC2** cho sảnh chờ + màn Đêm 1 chơi chung (bắt/nhốt/cứu thật giữa nhiều người),
+và một tầng **EKS Auto Mode + microservices tự co giãn (HPA)** tuỳ chọn cho demo show-tech
+(xem [docs/EKS.md](docs/EKS.md) — bật/tắt bằng `scripts/eks_up.sh` / `scripts/eks_down.sh` vì EKS
+control plane tính 0.10 USD/giờ).
 
 - Trang show-tech: `https://<cloudfront-domain>/` (link lấy từ `terraform output site_url`)
 - Tài khoản AWS: `227281812960` (astrialtech), region `ap-southeast-1`, gói FREE (credit hết hạn 2027-04-14)
 - Serverless chính: 26 Lambda Node 22 arm64; 11 bảng DynamoDB on-demand; ~8 USD/tháng có WAF. EC2 chỉ cho máy chủ game `t3.small` + Elastic IP (~0.02 USD/giờ khi bật; tự tắt sau 15 phút không có người, bật lại bằng `/api/server/wake`).
 
-Tài liệu: [kiến trúc](docs/ARCHITECTURE.md) · [API](docs/API.md) · [kế hoạch](docs/PLAN.md) · [checklist kiểm tra](docs/CHECKLIST.md)
+Tài liệu: [kiến trúc](docs/ARCHITECTURE.md) · [API](docs/API.md) · [EKS + autoscaling](docs/EKS.md) · [kế hoạch](docs/PLAN.md) · [checklist kiểm tra](docs/CHECKLIST.md)
 
 ## Có gì trong đây
 
@@ -30,6 +33,15 @@ web/                    trang show-tech (HTML/CSS/JS thuần, không build): đ�
 seeds/                  dữ liệu nạp ban đầu (12 món đồ + 6 skin)
 scripts/build.mjs       build Lambda
 scripts/deploy_server.sh  đẩy bản build Godot (build/server) lên S3 và restart neh-server qua SSM
+services/eks/catalog/   microservice Node 22 neh-catalog (shop/leaderboard/rooms read-only + /work)
+services/eks/player/    microservice Node 22 neh-player (Cognito JWT, /me, /equip, /profile)
+k8s/                    manifest: namespace neh-eks, ServiceAccount neh-api, Deployment+HPA+NLB Service
+infra/eks/              Terraform riêng (state eks/terraform.tfstate): VPC, EKS Auto Mode, ECR, Pod Identity, metrics-server
+scripts/eks_up.sh       dựng EKS + build/push image + deploy + smoke (tốn ~0.2-0.3 USD/giờ khi bật)
+scripts/eks_down.sh     xoá namespace + terraform destroy infra/eks (chỉ tầng EKS, không đụng stack chính)
+scripts/eks_deploy.sh   build/push image, kubectl apply, chờ NLB, chạy backend/tools/eks_smoke.mjs
+backend/tools/eks_smoke.mjs  smoke thật qua NLB của 2 microservice
+backend/tools/eks_load.mjs   bơm tải CPU để xem HPA scale + NLB chia pod
 ```
 
 ## Deploy
@@ -55,7 +67,11 @@ node backend/tools/seed.mjs
 # 5. kiểm tra end-to-end
 node backend/tools/smoke.mjs
 
-# 6. máy chủ game Godot (EC2) — xuất bản Linux x86_64 từ repo game rồi đẩy lên
+# 6. (tuỳ chọn, demo) EKS Auto Mode + microservices tự co giãn — xem docs/EKS.md
+./scripts/eks_up.sh          # ~15 phút lần đầu; nhớ ./scripts/eks_down.sh sau khi demo
+./scripts/eks_down.sh
+
+# 7. máy chủ game Godot (EC2) — xuất bản Linux x86_64 từ repo game rồi đẩy lên
 #    (trong test-neh-school:)
 #      godot --headless --path . --export-release "Linux Server" build/server/NEH-School-Server.x86_64
 #    (trong repo này:)
@@ -86,6 +102,10 @@ cửa hàng (18 món, 6 skin), đăng ký/đăng nhập Cognito, `/api/me`, lưu
 `PENDING → COMPLETED` qua Step Functions, đơn thiếu tiền `FAILED / INSUFFICIENT_FUNDS`, mua + mặc skin /
 chặn skin chưa mua / đổi tên, bảng xếp hạng, WebSocket chat, telemetry → SQS → DynamoDB, admin API,
 snapshot S3/CloudFront.
+
+Tầng EKS: `./scripts/eks_up.sh` tự chạy `backend/tools/eks_smoke.mjs` (14 checks: health, đọc DynamoDB,
+Cognito JWT, rename, equip, chặn skin chưa mua). Scale demo: `node backend/tools/eks_load.mjs
+"$NEH_EKS_CATALOG_URL" 90 30 400000` trong lúc xem `kubectl -n neh-eks get hpa,pods`.
 
 Trên game repo (`test-neh-school`):
 `godot --headless --path . --script tools/validate_online_play.gd` (máy chủ local) hoặc

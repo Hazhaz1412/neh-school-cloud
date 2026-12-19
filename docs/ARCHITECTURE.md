@@ -54,7 +54,7 @@ Elastic IP `13.215.43.186`, quản trị bằng SSM (không mở SSH) và tự t
                   Secrets Manager: neh-school/admin (x-admin-key) · SSM Parameter Store: config + ws-endpoint
 ```
 
-## Dịch vụ AWS dùng (22)
+## Dịch vụ AWS dùng (25)
 
 | Dịch vụ | Dùng để làm gì trong NEH School Online |
 | --- | --- |
@@ -68,6 +68,9 @@ Elastic IP `13.215.43.186`, quản trị bằng SSM (không mở SSH) và tự t
 | Amazon EventBridge | Bus riêng `neh-school-events`: rule `neh-school-fanout` (OrderCompleted, ShopRotated, NewsPublished, RoomUpdated) → Lambda fan-out; archive 7 ngày. |
 | EventBridge Scheduler | 3 lịch giờ `Asia/Ho_Chi_Minh`: xoay hàng tiệm 00:05, snapshot xếp hạng mỗi giờ, dọn dẹp 03:30 Chủ nhật. |
 | Amazon EC2 | 1 máy `t3.small` cho máy chủ game Godot headless: sảnh chờ (tạo/tìm/vào bằng mã, sẵn sàng, chat) + mô phỏng Đêm 1 (bác bảo vệ + luật bắt/nhốt/cứu), gửi snapshot 10 Hz. Elastic IP cố định, SG chỉ mở UDP 7777, IAM role SSM + đọc S3 artifact, tự tắt khi vắng (`neh-idle.timer` → poweroff → stop). |
+| Amazon EKS (Auto Mode) | Tầng microservices tuỳ chọn (`infra/eks/`, state riêng): cluster Auto Mode (Karpenter tự cấp/thu node, Pod Identity agent có sẵn, tự tạo NLB từ Service type LoadBalancer), addon metrics-server; 2 Deployment Node 22 + HPA CPU 45% (neh-catalog 2→6, neh-player 2→5); Pod Identity role đọc/ghi DynamoDB, không có key trong pod. |
+| Amazon ECR | 2 repo `neh-school/eks-catalog`, `neh-school/eks-player` cho image microservice. |
+| Elastic Load Balancing (NLB) | 2 NLB internet-facing do EKS Auto Mode tạo từ Service `LoadBalancer` của 2 microservice. |
 | Amazon SQS | `neh-school-telemetry` (visibility 30s, retention 4 ngày) + DLQ `neh-school-telemetry-dlq` (maxReceiveCount 3); Lambda event source mapping. |
 | Amazon SNS | Topic `neh-school-alerts`: đích của 5 CloudWatch alarm + AWS Budgets; có thể thêm email qua `alert_email`. |
 | Amazon S3 | Bucket `neh-school-site-227281812960` (private, versioning, SSE-S3): web show-tech + `config.js` do Terraform render + `snapshots/leaderboard.json`. |
@@ -127,6 +130,24 @@ Game Godot (client)                                   EC2 t3.small (AL2023, 13.2
 - **Chi phí**: `t3.small` on-demand ~0.021 USD/giờ, EIP ~0.005 USD/giờ; với auto-stop 15 phút thì một buổi
   chơi 1 giờ tốn ~0.03–0.05 USD, nằm trong credit FREE tới 2027-04-14.
 
+## Tầng EKS Auto Mode + microservices co giãn (tuỳ chọn)
+
+```
+internet ──► NLB neh-catalog ──► Deployment neh-catalog (HPA 2→6 pod) ─┐  ServiceAccount neh-api
+internet ──► NLB neh-player  ──► Deployment neh-player  (HPA 2→5 pod) ─┤── Pod Identity ──► DynamoDB
+                                                                       │  (players, inventory, shop,
+             EKS Auto Mode: Karpenter tự thêm/bớt node, metrics-server │   leaderboard, rooms, stats)
+             HPA đọc CPU từ metrics-server, scaleDown 120s             ┘
+```
+
+- Root Terraform riêng `infra/eks/` (S3 state `eks/terraform.tfstate`) để dựng/huỷ không đụng stack
+  chính; **không bật thường trực** vì control plane 0.10 USD/giờ (~72 USD/tháng). `scripts/eks_up.sh`
+  / `eks_down.sh` bật/tắt cho buổi demo; một buổi 1–2 giờ ~0.2–0.4 USD.
+- `services/eks/catalog` phục vụ đọc dữ liệu thật (`/shop`, `/leaderboard`, `/rooms`), `services/eks/player`
+  xác thực Cognito JWT qua JWKS và ghi `/equip`, `/profile`; cả hai có `/health` và `/work` (vòng băm CPU
+  để đo auto-scaling). Image linux/amd64 build từ `public.ecr.aws/docker/library/node:22-alpine`.
+- Chi tiết cách chạy, kiểm chứng HPA/NLB và chi phí: [EKS.md](EKS.md).
+
 ## Bảo mật / quyền
 
 - Người chơi chỉ có token Cognito; mọi route ghi dữ liệu cá nhân nằm sau JWT authorizer. `playerId` luôn lấy từ `sub` trong token, không tin body.
@@ -144,6 +165,7 @@ Game Godot (client)                                   EC2 t3.small (AL2023, 13.2
 | CloudWatch custom metric (2 metric) | 0.60 USD |
 | Lambda / API Gateway / DynamoDB / Step Functions / SQS / SNS / EventBridge / Scheduler / S3 / CloudFront / Cognito / X-Ray | ~0 (trong free tier / credit, vài cent nếu vượt) |
 | EC2 game server (`t3.small` + EIP, tự tắt khi vắng) | ~0.03 USD/giờ chơi; ≤ ~1–3 USD/tháng nếu dùng thường xuyên |
+| EKS Auto Mode + microservices (chỉ khi bật bằng `eks_up.sh`) | ~0.2–0.3 USD/giờ: control plane 0.10 + NAT 0.045 + node/NLB |
 | **Tổng (WAF bật, serverless)** | **~8 USD/tháng** |
 | **Tổng (WAF tắt: `enable_waf=false`)** | **~1 USD/tháng** |
 

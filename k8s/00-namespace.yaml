@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: neh-eks
+  labels:
+    app.kubernetes.io/part-of: neh-school-online
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: neh-api
+  namespace: neh-eks
+  # No AWS keys here: EKS Pod Identity maps this service account to the neh-school-eks-pods role.
