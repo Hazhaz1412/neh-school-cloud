@@ -94,11 +94,11 @@ UNIT
 
 cat > /etc/systemd/system/neh-idle.timer <<'UNIT'
 [Unit]
-Description=Check every 2 minutes if the NEH game server has no players
+Description=Check every minute if the NEH game server has no players
 
 [Timer]
-OnBootSec=3min
-OnUnitActiveSec=2min
+OnBootSec=1min
+OnUnitActiveSec=1min
 AccuracySec=30s
 Persistent=true
 

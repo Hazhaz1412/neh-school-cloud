@@ -165,6 +165,12 @@ resource "aws_instance" "game_server" {
   ]
 }
 
+resource "aws_ssm_parameter" "game_artifacts_bucket" {
+  name  = "/neh-school/game-artifacts-bucket"
+  type  = "String"
+  value = aws_s3_bucket.game_artifacts.bucket
+}
+
 resource "aws_eip_association" "game_server" {
   instance_id   = aws_instance.game_server.id
   allocation_id = aws_eip.game_server.id
