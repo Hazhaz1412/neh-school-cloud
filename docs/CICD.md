@@ -8,6 +8,10 @@
 | `neh-school-cloud` | `.github/workflows/deploy.yml` | push `main`, `workflow_dispatch` | build Lambda → `terraform apply infra/` → seed DynamoDB → health check, ghi URL vào Step Summary |
 | `test-neh-school` | `.github/workflows/deploy-server.yml` | `workflow_dispatch`, tag `server-v*` | tải Godot 4.7.2 + export templates → export `Linux Server` → upload S3 → `aws ssm send-command` restart `neh-server` trên EC2 |
 
+Domain cố định: **https://neh.astrialtech.com** (Cloudflare zone `astrialtech.com` → CNAME CloudFront; ACM cert
+DNS-validated trong Cloudflare; token Cloudflare lưu SSM SecureString `/neh-school/cloudflare-api-token`,
+workflow deploy đọc vào `CLOUDFLARE_API_TOKEN`).
+
 Xác thực AWS bằng **GitHub OIDC**, không lưu access key trong GitHub: role
 `arn:aws:iam::227281812960:role/neh-school-github-actions` (tạo bởi `infra/cicd/`, chỉ tin
 `repo:Hazhaz1412/neh-school-cloud` nhánh `main` và `repo:Hazhaz1412/test-neh-school` nhánh `main`/tag).
@@ -27,9 +31,8 @@ AWS_PROFILE=astrialtech terraform -chdir=infra/cicd apply -auto-approve
 ## Deploy
 
 - **Cloud stack**: push lên `main` hoặc GitHub → Actions → *Deploy cloud stack* → Run workflow.
-  Workflow in ra `site_url` mới (CloudFront) trong log/Step Summary. Nếu CloudFront vừa được
-  tạo lại (sau teardown), cập nhật địa chỉ API trong game: biến `NEH_CLOUD_API`, hoặc
-  `user://neh_cloud.cfg` (`[cloud] api_base=...`), hoặc sửa hằng `API` trong `scripts/online/skins.gd`.
+  Workflow in ra `site_url` = `https://neh.astrialtech.com` (Terraform tự tạo ACM cert, record DNS
+  validation + CNAME Cloudflare); CloudFront hostname vẫn xem được qua output `site_url_cloudfront`.
 - **Game server**: sau khi cloud stack đã có (có SSM param `/neh-school/game-artifacts-bucket`),
   GitHub → `test-neh-school` → Actions → *Deploy game server* → Run workflow (hoặc push tag `server-v1`).
   Workflow tự bật EC2 nếu đang stop, chờ SSM Online, đẩy build và restart systemd.

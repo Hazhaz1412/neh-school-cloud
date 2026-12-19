@@ -1,6 +1,15 @@
 output "site_url" {
+  value       = "https://${var.custom_domain}"
+  description = "Stable public showcase + API URL (Cloudflare DNS -> CloudFront)"
+}
+
+output "site_url_cloudfront" {
   value       = "https://${aws_cloudfront_distribution.site.domain_name}"
-  description = "Public showcase URL (CloudFront)"
+  description = "CloudFront distribution hostname (kept for debugging)"
+}
+
+output "custom_domain" {
+  value = var.custom_domain
 }
 
 output "cloudfront_distribution_id" {

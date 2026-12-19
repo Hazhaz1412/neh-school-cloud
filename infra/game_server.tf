@@ -136,7 +136,7 @@ resource "aws_instance" "game_server" {
   user_data = templatefile("${path.module}/game_server_user_data.sh.tftpl", {
     game_artifacts_bucket = aws_s3_bucket.game_artifacts.bucket
     aws_region            = var.aws_region
-    api_url               = "https://${aws_cloudfront_distribution.site.domain_name}"
+    api_url               = "https://${var.custom_domain}"
     game_server_port      = var.game_server_port
     idle_minutes          = var.game_server_idle_minutes
   })

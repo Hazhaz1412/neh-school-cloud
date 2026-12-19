@@ -59,6 +59,7 @@ resource "aws_cloudfront_distribution" "site" {
   is_ipv6_enabled     = true
   default_root_object = "index.html"
   price_class         = "PriceClass_200"
+  aliases             = [var.custom_domain]
   comment             = "NEH School Online — showcase site + API front door"
   web_acl_id          = var.enable_waf ? aws_wafv2_web_acl.edge[0].arn : null
 
@@ -108,8 +109,9 @@ resource "aws_cloudfront_distribution" "site" {
   }
 
   viewer_certificate {
-    cloudfront_default_certificate = true
-    minimum_protocol_version       = "TLSv1.2_2021"
+    acm_certificate_arn      = aws_acm_certificate_validation.custom.certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
   }
 
   tags = { Name = "${local.name_prefix}-site" }
@@ -171,7 +173,7 @@ locals {
     user_pool = aws_cognito_user_pool.players.id
     client_id = aws_cognito_user_pool_client.game.id
     ws_url    = "wss://${aws_apigatewayv2_api.ws.id}.execute-api.${var.aws_region}.amazonaws.com/${aws_apigatewayv2_stage.ws.name}"
-    site_url  = "https://${aws_cloudfront_distribution.site.domain_name}"
+    site_url  = "https://${var.custom_domain}"
     version   = var.app_version
   })
 }
