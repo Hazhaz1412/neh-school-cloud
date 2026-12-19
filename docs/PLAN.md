@@ -97,6 +97,11 @@ trước khi tin là đã xong.
 
 ## Ghi chú quyết định
 
+- **EKS Auto Mode + microservices co giãn** (`infra/eks/`, `services/eks/*`, `k8s/`): tách state riêng, bật
+  bằng `scripts/eks_up.sh` / tắt bằng `scripts/eks_down.sh`; HPA CPU 45% cho 2 Deployment + Karpenter của
+  Auto Mode lo node + NLB; đăng ký qua Pod Identity (không có khoá trong pod). Không bật 24/7 vì control
+  plane 0.10 USD/giờ (~72 USD/tháng) sẽ vượt credit 199 USD trước 2027-04-14 — demo xong phải down.
+
 - Serverless cho API/tiệm/tài khoản; **EC2 cho máy chủ game Godot** (`t3.small`, `game_server.tf`): màn Đêm 1 cần
   mô phỏng bác bảo vệ + luật bắt/nhốt/cứu tập trung nên phải có tiến trình chạy liên tục. Máy tự tắt sau 15 phút
   vắng người, bật lại bằng `POST /api/server/wake`, vào bằng SSM (không mở SSH); chi phí ~0.02 USD/giờ khi bật.

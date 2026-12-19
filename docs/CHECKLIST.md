@@ -77,7 +77,23 @@ aws ssm send-command --instance-ids $INSTANCE --document-name AWS-RunShellScript
 ./scripts/deploy_server.sh ../test-neh-school
 ```
 
-## 6. Chi phí
+## 5c. EKS Auto Mode + microservices (tuỳ chọn, demo)
+
+```sh
+./scripts/eks_up.sh          # ~15 phút: VPC + EKS Auto Mode + ECR + Pod Identity + build/push + deploy + smoke
+source /tmp/neh_eks_urls.env
+curl -s $NEH_EKS_CATALOG_URL/health ; curl -s $NEH_EKS_CATALOG_URL/shop | head -c 200
+curl -s -o /dev/null -w '%{http_code}\n' $NEH_EKS_PLAYER_URL/me      # phải 401 khi thiếu token
+kubectl --context neh-eks -n neh-eks get deploy,hpa,pods -o wide
+node backend/tools/eks_load.mjs "$NEH_EKS_CATALOG_URL" 90 30 400000   # bơm tải CPU ~90s
+kubectl --context neh-eks -n neh-eks get hpa,pods                    # HPA tăng pod > min
+./scripts/eks_down.sh        # xoá namespace + destroy infra/eks (không đụng stack chính)
+aws eks list-clusters ; aws ec2 describe-vpcs --filters Name=tag:Name,Values=neh-school-eks-vpc
+```
+
+Chi tiết: [EKS.md](EKS.md). Đừng để EKS chạy qua đêm: 0.10 USD/giờ control plane sẽ ăn hết credit FREE.
+
+## 6. Chi phí (serverless + EC2 + EKS nếu đang bật)
 
 ```sh
 aws ce get-cost-and-usage --time-period Start=$(date -u +%Y-%m-01),End=$(date -u +%Y-%m-%d) \

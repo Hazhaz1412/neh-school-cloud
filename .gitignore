@@ -9,7 +9,13 @@ infra/*.tfstate
 infra/*.tfstate.*
 infra/bootstrap/*.tfstate
 infra/bootstrap/*.tfstate.*
+infra/eks/.terraform/
+infra/eks/*.tfstate
+infra/eks/*.tfstate.*
 *.tfplan
+
+# container microservice deps
+services/**/node_modules/
 
 # local config
 .env
