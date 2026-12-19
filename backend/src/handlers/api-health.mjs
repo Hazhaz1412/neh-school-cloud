@@ -20,6 +20,7 @@ const SERVICES = [
   'secretsmanager',
   'ssm',
   'waf',
+  'ec2',
 ];
 
 export const handler = handleHttp(async () => {

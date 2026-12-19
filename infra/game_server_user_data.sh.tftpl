@@ -1,0 +1,112 @@
+#!/bin/bash
+# Boots a fresh Amazon Linux 2023 arm64 instance into a headless NEH School game server.
+# The game build itself lives in S3 (uploaded by scripts/deploy_server.sh); the service pulls it
+# on first start and on every deploy restart. A timer powers the machine off when nobody is on.
+set -euxo pipefail
+BUCKET="${game_artifacts_bucket}"
+REGION="${aws_region}"
+API_URL="${api_url}"
+PORT="${game_server_port}"
+IDLE_MINUTES="${idle_minutes}"
+
+dnf install -y tar gzip || true
+command -v aws >/dev/null 2>&1 || dnf install -y awscli2 || dnf install -y awscli
+mkdir -p /opt/neh-server /var/lib/neh-server
+
+cat > /usr/local/bin/neh-fetch.sh <<'FETCH'
+#!/bin/bash
+set -euo pipefail
+exec 9>/run/neh-fetch.lock
+flock 9
+if [ -x /opt/neh-server/NEH-School-Server.x86_64 ] && [ "$${1:-}" != "force" ]; then
+  exit 0
+fi
+TMP=$(mktemp -d)
+aws s3 cp "s3://__BUCKET__/server/neh-server.tar.gz" "$TMP/server.tar.gz" --region __REGION__
+rm -rf /opt/neh-server.new
+mkdir -p /opt/neh-server.new
+tar -xzf "$TMP/server.tar.gz" -C /opt/neh-server.new
+rm -rf /opt/neh-server.old
+if [ -d /opt/neh-server ]; then mv /opt/neh-server /opt/neh-server.old; fi
+mv /opt/neh-server.new /opt/neh-server
+rm -rf "$TMP" /opt/neh-server.old
+FETCH
+sed -i "s#__BUCKET__#$BUCKET#g; s#__REGION__#$REGION#g" /usr/local/bin/neh-fetch.sh
+chmod +x /usr/local/bin/neh-fetch.sh
+
+cat > /usr/local/bin/neh-ensure.sh <<'ENSURE'
+#!/bin/bash
+set -euo pipefail
+if [ ! -x /opt/neh-server/NEH-School-Server.x86_64 ]; then
+  /usr/local/bin/neh-fetch.sh
+fi
+ENSURE
+chmod +x /usr/local/bin/neh-ensure.sh
+
+cat > /usr/local/bin/neh-idle-check.sh <<'IDLE'
+#!/bin/bash
+IDLE_MINUTES=__IDLE__
+FILE=/var/lib/neh-server/idle
+[ -f "$FILE" ] || exit 0
+VAL=$(cat "$FILE" | tr -d '[:space:]')
+if [ "$VAL" = "busy" ]; then exit 0; fi
+case "$VAL" in
+  ''|*[!0-9]*) exit 0 ;;
+esac
+NOW=$(date +%s)
+AGE=$((NOW - VAL))
+if [ "$AGE" -ge $((IDLE_MINUTES * 60)) ]; then
+  logger -t neh-idle "no players for $AGE s - stopping game server"
+  systemctl poweroff
+fi
+IDLE
+sed -i "s#__IDLE__#$IDLE_MINUTES#g" /usr/local/bin/neh-idle-check.sh
+chmod +x /usr/local/bin/neh-idle-check.sh
+
+cat > /etc/systemd/system/neh-server.service <<UNIT
+[Unit]
+Description=NEH School Online game server (Godot headless)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/neh-server
+ExecStartPre=/usr/local/bin/neh-ensure.sh
+ExecStart=/opt/neh-server/NEH-School-Server.x86_64 --headless -- --server --port=$PORT
+Environment=NEH_CLOUD_API=$API_URL
+Environment=NEH_IDLE_FILE=/var/lib/neh-server/idle
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+cat > /etc/systemd/system/neh-idle.service <<'UNIT'
+[Unit]
+Description=NEH School Online idle shutdown check
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/neh-idle-check.sh
+UNIT
+
+cat > /etc/systemd/system/neh-idle.timer <<'UNIT'
+[Unit]
+Description=Check every 2 minutes if the NEH game server has no players
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=2min
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable neh-server.service neh-idle.timer
+systemctl start neh-idle.timer
+systemctl start neh-server.service || true

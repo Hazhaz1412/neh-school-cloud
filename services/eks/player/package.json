@@ -1,0 +1,16 @@
+{
+  "name": "neh-eks-player",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NEH School Online — player microservice on EKS (Cognito JWT, profile, equip skin)",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "aws-jwt-verify": "^4.0.1"
+  }
+}

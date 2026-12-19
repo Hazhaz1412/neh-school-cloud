@@ -19,6 +19,7 @@ locals {
     "api-telemetry"      = { role = "api", desc = "POST /api/telemetry -> SQS" }
     "api-admin"          = { role = "api", desc = "POST /api/admin/{proxy+} (x-admin-key)" }
     "api-rooms"          = { role = "api", desc = "Rooms API: create/list/get/join/leave/ready/start" }
+    "api-server"         = { role = "server", desc = "GET /api/server, POST /api/server/wake (EC2 Godot game server)" }
     "cognito-presignup"  = { role = "presignup", desc = "Cognito Pre Sign-Up: auto confirm" }
     "ws-connect"         = { role = "ws", desc = "WebSocket $connect" }
     "ws-disconnect"      = { role = "ws", desc = "WebSocket $disconnect" }
@@ -87,6 +88,7 @@ resource "aws_lambda_function" "lambda" {
     aws_iam_role_policy.lambda_jobs,
     aws_iam_role_policy.lambda_authorizer,
     aws_iam_role_policy.lambda_presignup,
+    aws_iam_role_policy.lambda_server,
   ]
 }
 

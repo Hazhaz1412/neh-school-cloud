@@ -1,14 +1,18 @@
 # NEH School Online — hạ tầng AWS cho chức năng online của NEH School
 
-Backend serverless (AWS, as-code bằng Terraform) cho phần **online** của game NEH School: cửa hàng trực
-tuyến, ví + mua hàng qua Step Functions, lưu tiến trình mây, bảng xếp hạng, bảng tin, chat/presence qua
-WebSocket và **phòng chơi mạng** (tạo/tìm phòng, sẵn sàng, bắt đầu, chat phòng).
+Backend cho phần **online** của game NEH School, as-code bằng Terraform trên AWS: serverless (Cognito,
+API Gateway HTTP/WS, Lambda, DynamoDB, Step Functions, EventBridge, SQS/SNS, S3/CloudFront, WAF) cho
+tài khoản, ví, cửa hàng + **skin**, lưu tiến trình mây, xếp hạng, bảng tin, chat, và một **máy chủ game
+Godot headless trên EC2** cho sảnh chờ + màn Đêm 1 chơi chung (bắt/nhốt/cứu thật giữa nhiều người),
+và một tầng **EKS Auto Mode + microservices tự co giãn (HPA)** tuỳ chọn cho demo show-tech
+(xem [docs/EKS.md](docs/EKS.md) — bật/tắt bằng `scripts/eks_up.sh` / `scripts/eks_down.sh` vì EKS
+control plane tính 0.10 USD/giờ).
 
 - Trang show-tech: `https://<cloudfront-domain>/` (link lấy từ `terraform output site_url`)
 - Tài khoản AWS: `227281812960` (astrialtech), region `ap-southeast-1`, gói FREE (credit hết hạn 2027-04-14)
-- Không dùng EC2; 25 Lambda Node 22 arm64; 11 bảng DynamoDB on-demand; ~8 USD/tháng có WAF, ~1 USD/tháng khi tắt WAF
+- Serverless chính: 26 Lambda Node 22 arm64; 11 bảng DynamoDB on-demand; ~8 USD/tháng có WAF. EC2 chỉ cho máy chủ game `t3.small` + Elastic IP (~0.02 USD/giờ khi bật; tự tắt sau 15 phút không có người, bật lại bằng `/api/server/wake`).
 
-Tài liệu: [kiến trúc](docs/ARCHITECTURE.md) · [API](docs/API.md) · [kế hoạch](docs/PLAN.md) · [checklist kiểm tra](docs/CHECKLIST.md)
+Tài liệu: [kiến trúc](docs/ARCHITECTURE.md) · [API](docs/API.md) · [EKS + autoscaling](docs/EKS.md) · [kế hoạch](docs/PLAN.md) · [checklist kiểm tra](docs/CHECKLIST.md)
 
 ## Có gì trong đây
 
@@ -16,17 +20,28 @@ Tài liệu: [kiến trúc](docs/ARCHITECTURE.md) · [API](docs/API.md) · [kế
 infra/                  Terraform: bootstrap (state S3 + lock) và stack chính (180+ tài nguyên)
   bootstrap/main.tf     bucket neh-school-tfstate-227281812960 + bảng neh-school-tflock
   *.tf                  cognito, dynamodb, lambda, api_http, api_ws, stepfunctions (+ checkout.asl.json),
-                        messaging, scheduler, storage, observability, security, outputs
+                        messaging, scheduler, storage, observability, security, game_server, outputs
+  game_server_user_data.sh.tftpl  khởi tạo EC2 AL2023: tải bản build Godot từ S3, systemd neh-server, timer tự tắt
 backend/
   src/lib/              common (DynamoDB document client, JSON, lỗi), domain (luật thuần), ws (fan-out)
-  src/handlers/         25 Lambda handler (.mjs) — esbuild gom thành backend/dist/<tên>/index.mjs
+  src/handlers/         26 Lambda handler (.mjs) — esbuild gom thành backend/dist/<tên>/index.mjs
   test/                 node --test cho domain rules
   tools/seed.mjs        nạp hàng cho tiệm + bảng tin
   tools/smoke.mjs       smoke test end-to-end với stack đang chạy
 web/                    trang show-tech (HTML/CSS/JS thuần, không build): đăng ký/đăng nhập Cognito,
                         tiệm, túi đồ, lưu mây, xếp hạng, bảng tin, chat WebSocket, bảng dịch vụ AWS
-seeds/                  dữ liệu nạp ban đầu
+seeds/                  dữ liệu nạp ban đầu (12 món đồ + 6 skin)
 scripts/build.mjs       build Lambda
+scripts/deploy_server.sh  đẩy bản build Godot (build/server) lên S3 và restart neh-server qua SSM
+services/eks/catalog/   microservice Node 22 neh-catalog (shop/leaderboard/rooms read-only + /work)
+services/eks/player/    microservice Node 22 neh-player (Cognito JWT, /me, /equip, /profile)
+k8s/                    manifest: namespace neh-eks, ServiceAccount neh-api, Deployment+HPA+NLB Service
+infra/eks/              Terraform riêng (state eks/terraform.tfstate): VPC, EKS Auto Mode, ECR, Pod Identity, metrics-server
+scripts/eks_up.sh       dựng EKS + build/push image + deploy + smoke (tốn ~0.2-0.3 USD/giờ khi bật)
+scripts/eks_down.sh     xoá namespace + terraform destroy infra/eks (chỉ tầng EKS, không đụng stack chính)
+scripts/eks_deploy.sh   build/push image, kubectl apply, chờ NLB, chạy backend/tools/eks_smoke.mjs
+backend/tools/eks_smoke.mjs  smoke thật qua NLB của 2 microservice
+backend/tools/eks_load.mjs   bơm tải CPU để xem HPA scale + NLB chia pod
 ```
 
 ## Deploy
@@ -51,6 +66,16 @@ node backend/tools/seed.mjs
 
 # 5. kiểm tra end-to-end
 node backend/tools/smoke.mjs
+
+# 6. (tuỳ chọn, demo) EKS Auto Mode + microservices tự co giãn — xem docs/EKS.md
+./scripts/eks_up.sh          # ~15 phút lần đầu; nhớ ./scripts/eks_down.sh sau khi demo
+./scripts/eks_down.sh
+
+# 7. máy chủ game Godot (EC2) — xuất bản Linux x86_64 từ repo game rồi đẩy lên
+#    (trong test-neh-school:)
+#      godot --headless --path . --export-release "Linux Server" build/server/NEH-School-Server.x86_64
+#    (trong repo này:)
+./scripts/deploy_server.sh ../test-neh-school
 ```
 
 Lấy output:
@@ -72,10 +97,21 @@ node backend/tools/smoke.mjs      # stack thật: Cognito, mua hàng, lưu mây,
 cd ../NEH-School && godot --headless --path . --script tools/validate_cloud.gd   # client Godot thật
 ```
 
-`smoke.mjs` chạy 30+ kiểm tra: trang tĩnh + `config.js`, `/api/health`, cửa hàng, đăng ký/đăng nhập Cognito,
-`/api/me`, lưu mây + xung đột phiên bản, mua hàng `PENDING → COMPLETED` qua Step Functions, đơn thiếu tiền
-`FAILED / INSUFFICIENT_FUNDS`, bảng xếp hạng, WebSocket chat, telemetry → SQS → DynamoDB, admin API,
+`smoke.mjs` chạy 45 kiểm tra: trang tĩnh + `config.js`, `/api/health`, `/api/server` (EC2 game server),
+cửa hàng (18 món, 6 skin), đăng ký/đăng nhập Cognito, `/api/me`, lưu mây + xung đột phiên bản, mua hàng
+`PENDING → COMPLETED` qua Step Functions, đơn thiếu tiền `FAILED / INSUFFICIENT_FUNDS`, mua + mặc skin /
+chặn skin chưa mua / đổi tên, bảng xếp hạng, WebSocket chat, telemetry → SQS → DynamoDB, admin API,
 snapshot S3/CloudFront.
+
+Tầng EKS: `./scripts/eks_up.sh` tự chạy `backend/tools/eks_smoke.mjs` (14 checks: health, đọc DynamoDB,
+Cognito JWT, rename, equip, chặn skin chưa mua). Scale demo: `node backend/tools/eks_load.mjs
+"$NEH_EKS_CATALOG_URL" 90 30 400000` trong lúc xem `kubectl -n neh-eks get hpa,pods`.
+
+Trên game repo (`test-neh-school`):
+`godot --headless --path . --script tools/validate_online_play.gd` (máy chủ local) hoặc
+`NEH_ONLINE_HOST=13.215.43.186 NEH_ONLINE_PORT=7777 godot --headless --path . --script tools/validate_online_play.gd`
+(chạy thật qua EC2): 2 client headless đăng nhập, tạo/vào phòng bằng mã, bắt đầu, vào Đêm 1, đồng bộ
+bác bảo vệ/đồng đội/đồng hồ, bị bắt → nhốt → đồng đội giữ E cứu.
 
 ## Huỷ
 
@@ -88,5 +124,7 @@ terraform -chdir=infra/bootstrap destroy
 
 - Không có mật khẩu/khoá nào trong repo; `adminKey` sinh ngẫu nhiên và nằm ở Secrets Manager.
 - Không có tên miền riêng: dùng domain CloudFront; gắn domain riêng chỉ cần thêm ACM (us-east-1) + Route 53 alias.
-- Không dùng SES (`enable_ses=false`), không dùng KMS CMK (mã hoá mặc định của AWS), không dùng EC2.
+- Không dùng SES (`enable_ses=false`), không dùng KMS CMK (mã hoá mặc định của AWS).
+- EC2 chỉ có đúng 1 máy `t3.small` chạy Godot headless (UDP 7777 qua Elastic IP, không mở SSH — vào bằng SSM);
+  `terraform destroy` xoá cả máy lẫn EIP. Máy tự tắt sau `game_server_idle_minutes` (mặc định 15) phút vắng người.
 - Xem [docs/PLAN.md](docs/PLAN.md) để biết việc đã làm và lý do từng quyết định.

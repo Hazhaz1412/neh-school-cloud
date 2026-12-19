@@ -106,5 +106,65 @@
     "price": 55,
     "stock": 5,
     "rotation": true
+  },
+  {
+    "itemId": "skin-hoc-tro",
+    "name": "Đồng phục nữ sinh",
+    "desc": "Bộ đồng phục NEH của nữ sinh năm nhất. Mua rồi mặc trong tủ skin.",
+    "kind": "skin",
+    "slot": "skin",
+    "price": 120,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "skin-lop-truong",
+    "name": "Áo lớp trưởng",
+    "desc": "Sơ mi trắng gắn huy hiệu lớp trưởng. Nhìn là biết người có trách nhiệm.",
+    "kind": "skin",
+    "slot": "skin",
+    "price": 140,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "skin-phong-vien",
+    "name": "Áo cô phóng viên",
+    "desc": "Áo khoác mỏng của câu lạc bộ báo trường. Mua rồi mặc trong tủ skin.",
+    "kind": "skin",
+    "slot": "skin",
+    "price": 160,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "skin-giao-vien",
+    "name": "Áo giáo viên mới",
+    "desc": "Cô giáo thực tập về trường. Học sinh nhìn thấy là đứng nghiêm.",
+    "kind": "skin",
+    "slot": "skin",
+    "price": 200,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "skin-thay-giao",
+    "name": "Áo thầy dự bị",
+    "desc": "Áo sơ mi của thầy giáo dạy thay, lúc nào cũng có cuốn sổ bên cạnh.",
+    "kind": "skin",
+    "slot": "skin",
+    "price": 200,
+    "stock": -1,
+    "rotation": false
+  },
+  {
+    "itemId": "skin-tham-tu",
+    "name": "Áo nhà điều tra",
+    "desc": "Trang phục của người theo đuổi hồ sơ tới cùng. Mua rồi mặc trong tủ skin.",
+    "kind": "skin",
+    "slot": "skin",
+    "price": 240,
+    "stock": -1,
+    "rotation": false
   }
 ]

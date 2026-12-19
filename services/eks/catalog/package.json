@@ -1,0 +1,15 @@
+{
+  "name": "neh-eks-catalog",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NEH School Online — catalog microservice on EKS (shop, leaderboard, serverless rooms, read-only)",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0"
+  }
+}
