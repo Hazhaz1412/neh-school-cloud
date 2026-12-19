@@ -79,3 +79,15 @@ variable "game_server_idle_minutes" {
   type        = number
   default     = 5
 }
+
+variable "custom_domain" {
+  description = "Stable public domain for the showcase + API (Cloudflare DNS -> CloudFront + ACM cert)."
+  type        = string
+  default     = "neh.astrialtech.com"
+}
+
+variable "cloudflare_zone_id" {
+  description = "Cloudflare zone id of astrialtech.com (DNS managed by Terraform via CLOUDFLARE_API_TOKEN)."
+  type        = string
+  default     = "0cdf4cfb8fb034e84aae494b0f162f81"
+}
