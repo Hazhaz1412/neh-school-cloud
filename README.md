@@ -12,7 +12,7 @@ control plane tính 0.10 USD/giờ).
 - Tài khoản AWS: `227281812960` (astrialtech), region `ap-southeast-1`, gói FREE (credit hết hạn 2027-04-14)
 - Serverless chính: 26 Lambda Node 22 arm64; 11 bảng DynamoDB on-demand; ~8 USD/tháng có WAF. EC2 chỉ cho máy chủ game `t3.small` + Elastic IP (~0.02 USD/giờ khi bật; tự tắt sau 15 phút không có người, bật lại bằng `/api/server/wake`).
 
-Tài liệu: [kiến trúc](docs/ARCHITECTURE.md) · [API](docs/API.md) · [EKS + autoscaling](docs/EKS.md) · [kế hoạch](docs/PLAN.md) · [checklist kiểm tra](docs/CHECKLIST.md)
+Tài liệu: [kiến trúc](docs/ARCHITECTURE.md) · [API](docs/API.md) · [EKS + autoscaling](docs/EKS.md) · [CI/CD + tự dọn](docs/CICD.md) · [kế hoạch](docs/PLAN.md) · [checklist kiểm tra](docs/CHECKLIST.md)
 
 ## Có gì trong đây
 
@@ -102,6 +102,11 @@ cửa hàng (18 món, 6 skin), đăng ký/đăng nhập Cognito, `/api/me`, lưu
 `PENDING → COMPLETED` qua Step Functions, đơn thiếu tiền `FAILED / INSUFFICIENT_FUNDS`, mua + mặc skin /
 chặn skin chưa mua / đổi tên, bảng xếp hạng, WebSocket chat, telemetry → SQS → DynamoDB, admin API,
 snapshot S3/CloudFront.
+
+CI/CD: push `main` (hoặc Actions → *Deploy cloud stack*) sẽ build Lambda + `terraform apply` + seed + health check.
+Game server do workflow *Deploy game server* bên repo game đẩy build qua S3 + SSM; máy tự stop sau
+**5 phút** vắng người (`game_server_idle_minutes = 5`), người đầu tiên bấm tạo/tìm/vào phòng sẽ gọi
+Lambda `POST /api/server/wake` để bật máy chủ. Chi tiết: [docs/CICD.md](docs/CICD.md).
 
 Tầng EKS: `./scripts/eks_up.sh` tự chạy `backend/tools/eks_smoke.mjs` (14 checks: health, đọc DynamoDB,
 Cognito JWT, rename, equip, chặn skin chưa mua). Scale demo: `node backend/tools/eks_load.mjs

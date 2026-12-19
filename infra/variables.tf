@@ -77,5 +77,5 @@ variable "game_server_port" {
 variable "game_server_idle_minutes" {
   description = "Stop the EC2 game server after this many minutes with no players connected."
   type        = number
-  default     = 15
+  default     = 5
 }
