@@ -2,7 +2,8 @@
 # to the HTTP API so the page and the API share one origin (no CORS in the browser).
 
 resource "aws_s3_bucket" "site" {
-  bucket = local.site_bucket
+  bucket        = local.site_bucket
+  force_destroy = true
 }
 
 resource "aws_s3_bucket_public_access_block" "site" {

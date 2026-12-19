@@ -77,6 +77,7 @@ resource "aws_eks_addon" "metrics_server" {
 resource "aws_ecr_repository" "catalog" {
   name                 = "${var.project}/eks-catalog"
   image_tag_mutability = "MUTABLE"
+  force_delete         = true
 
   image_scanning_configuration {
     scan_on_push = true
@@ -86,6 +87,7 @@ resource "aws_ecr_repository" "catalog" {
 resource "aws_ecr_repository" "player" {
   name                 = "${var.project}/eks-player"
   image_tag_mutability = "MUTABLE"
+  force_delete         = true
 
   image_scanning_configuration {
     scan_on_push = true
