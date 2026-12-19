@@ -20,7 +20,7 @@ INSTANCE=$(terraform -chdir=infra output -raw game_server_instance_id)
 echo "packing $BUILD -> /tmp/neh-server.tar.gz"
 tar -czf /tmp/neh-server.tar.gz -C "$BUILD" .
 ls -lh /tmp/neh-server.tar.gz
-aws s3 cp /tmp/neh-server.tar.gz "s3://$BUCKET/server/neh-server.tar.gz"
+aws s3 cp --only-show-errors /tmp/neh-server.tar.gz "s3://$BUCKET/server/neh-server.tar.gz"
 COMMAND_ID=$(aws ssm send-command \
   --instance-ids "$INSTANCE" \
   --document-name "AWS-RunShellScript" \
