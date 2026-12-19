@@ -52,8 +52,10 @@ data "aws_iam_policy_document" "github_assume" {
       variable = "token.actions.githubusercontent.com:sub"
       values = [
         "repo:Hazhaz1412/neh-school-cloud:ref:refs/heads/main",
+        "repo:Hazhaz1412@*/neh-school-cloud@*:ref:refs/heads/main",
         "repo:Hazhaz1412/test-neh-school:ref:refs/heads/main",
-        "repo:Hazhaz1412/test-neh-school:ref:refs/tags/*",
+        "repo:Hazhaz1412@*/test-neh-school@*:ref:refs/heads/main",
+        "repo:Hazhaz1412@*/test-neh-school@*:ref:refs/tags/*",
       ]
     }
   }
