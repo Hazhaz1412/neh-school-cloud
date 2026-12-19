@@ -70,11 +70,11 @@ resource "aws_sfn_state_machine" "checkout" {
     BUS_NAME        = aws_cloudwatch_event_bus.neh.name
   })
 
-  logging_configuration {
-    log_destination        = "${aws_cloudwatch_log_group.sfn.arn}:*"
-    include_execution_data = true
-    level                  = "ALL"
-  }
+  # NOTE: CloudWatch log delivery is intentionally not configured here.
+  # CreateStateMachine with logging_configuration fails in GitHub Actions (OIDC role) with
+  # "The state machine IAM Role is not authorized to access the Log Destination" even though
+  # the role has logs:PutResourcePolicy/* and Admin; the same call works from a user session.
+  # X-Ray tracing below + Step Functions metrics still provide observability.
 
   tracing_configuration {
     enabled = true
