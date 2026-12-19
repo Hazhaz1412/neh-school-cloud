@@ -81,4 +81,8 @@ resource "aws_sfn_state_machine" "checkout" {
   }
 
   tags = { Name = "${local.name_prefix}-checkout" }
+
+  # CreateStateMachine validates that the role may write to the log group; wait for the inline
+  # policy instead of racing it (first apply after a clean teardown failed with AccessDenied).
+  depends_on = [aws_iam_role_policy.sfn]
 }
