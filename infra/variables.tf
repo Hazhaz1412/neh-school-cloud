@@ -61,3 +61,21 @@ variable "monthly_budget_usd" {
   type    = number
   default = 10
 }
+
+variable "game_server_instance_type" {
+  description = "EC2 type for the headless Godot Night 1 game server (x86_64)."
+  type        = string
+  default     = "t3.small"
+}
+
+variable "game_server_port" {
+  description = "UDP port the Godot game server listens on (ENet)."
+  type        = number
+  default     = 7777
+}
+
+variable "game_server_idle_minutes" {
+  description = "Stop the EC2 game server after this many minutes with no players connected."
+  type        = number
+  default     = 15
+}

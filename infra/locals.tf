@@ -49,5 +49,9 @@ locals {
     STATE_MACHINE_ARN   = aws_sfn_state_machine.checkout.arn
     ADMIN_SECRET_ARN    = aws_secretsmanager_secret.admin.arn
     ALERT_TOPIC_ARN     = aws_sns_topic.alerts.arn
+    GAME_SERVER_HOST    = aws_eip.game_server.public_ip
+    GAME_SERVER_PORT    = tostring(var.game_server_port)
+    GAME_SERVER_TAG_KEY = "neh-role"
+    GAME_SERVER_TAG_VALUE = "game-server"
   }
 }

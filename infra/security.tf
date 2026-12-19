@@ -19,6 +19,7 @@ locals {
     jobs       = aws_iam_role.lambda_jobs.arn
     authorizer = aws_iam_role.lambda_authorizer.arn
     presignup  = aws_iam_role.lambda_presignup.arn
+    server     = aws_iam_role.lambda_server.arn
   }
   lambda_logs_arns = [
     "arn:aws:logs:${var.aws_region}:${local.account_id}:log-group:/aws/lambda/${local.name_prefix}-*:*",
@@ -251,6 +252,39 @@ resource "aws_iam_role_policy" "lambda_presignup" {
   name   = "logs"
   role   = aws_iam_role.lambda_presignup.id
   policy = data.aws_iam_policy_document.lambda_logs_only.json
+}
+
+# --- game server API: read EC2 state, start the stopped game server --------
+resource "aws_iam_role" "lambda_server" {
+  name               = "${local.name_prefix}-lambda-server"
+  assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
+}
+
+data "aws_iam_policy_document" "lambda_server" {
+  statement {
+    sid       = "Logs"
+    effect    = "Allow"
+    actions   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = local.lambda_logs_arns
+  }
+  statement {
+    sid       = "GameServerState"
+    effect    = "Allow"
+    actions   = ["ec2:DescribeInstances"]
+    resources = ["*"]
+  }
+  statement {
+    sid       = "StartGameServer"
+    effect    = "Allow"
+    actions   = ["ec2:StartInstances"]
+    resources = [aws_instance.game_server.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "lambda_server" {
+  name   = "server"
+  role   = aws_iam_role.lambda_server.id
+  policy = data.aws_iam_policy_document.lambda_server.json
 }
 
 # --- admin shared secret + runtime config ---------------------------------

@@ -97,8 +97,9 @@ trước khi tin là đã xong.
 
 ## Ghi chú quyết định
 
-- Không dùng EC2: serverless rẻ hơn, không phải vá máy, không có "cấu hình" để chết. Nếu bắt buộc "server" thì thêm
-  module EC2 t4g.nano tắt mặc định (chưa làm).
+- Serverless cho API/tiệm/tài khoản; **EC2 cho máy chủ game Godot** (`t3.small`, `game_server.tf`): màn Đêm 1 cần
+  mô phỏng bác bảo vệ + luật bắt/nhốt/cứu tập trung nên phải có tiến trình chạy liên tục. Máy tự tắt sau 15 phút
+  vắng người, bật lại bằng `POST /api/server/wake`, vào bằng SSM (không mở SSH); chi phí ~0.02 USD/giờ khi bật.
 - Không dùng SES (cần verify domain/email) — để biến `enable_ses = false`, ghi chú đường thêm sau.
 - Không có tên miền riêng: dùng domain CloudFront `*.cloudfront.net`; muốn domain riêng chỉ cần thêm ACM (us-east-1) + Route53/alias.
 - Không dùng KMS CMK ($1/tháng/key): mã hoá mặc định của AWS (SSE-S3, DynamoDB AWS-owned key) là đủ và miễn phí.

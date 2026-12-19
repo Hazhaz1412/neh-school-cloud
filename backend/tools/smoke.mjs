@@ -104,10 +104,13 @@ async function main() {
   // 2. health
   const health = await req('/api/health');
   check(health.status === 200 && health.data?.ok === true, 'GET /api/health ok', `${health.data?.service} v${health.data?.version}`);
+  const gameServer = await req('/api/server');
+  check(gameServer.status === 200 && ['running', 'stopped', 'booting', 'stopping'].includes(gameServer.data?.state) && !!gameServer.data?.host, 'GET /api/server reports the EC2 game server', `${gameServer.data?.state} ${gameServer.data?.host}:${gameServer.data?.port}`);
 
   // 3. public catalogue / news / leaderboard
   const shop = await req('/api/shop');
   check(shop.status === 200 && Array.isArray(shop.data?.items) && shop.data.items.length >= 10, 'GET /api/shop has seed items', `${shop.data?.items?.length} items`);
+  check(shop.data?.items?.filter((i) => i.kind === 'skin').length >= 6, 'shop has buyable skins', `${shop.data?.items?.filter((i) => i.kind === 'skin').length} skins`);
   const news = await req('/api/news');
   check(news.status === 200 && news.data?.news?.length >= 1, 'GET /api/news has items', `${news.data?.news?.length}`);
   const lb0 = await req('/api/leaderboard?board=night1:speed');
@@ -171,6 +174,34 @@ async function main() {
   check(poorOrder?.status === 'FAILED' && poorOrder?.failReason === 'INSUFFICIENT_FUNDS', 'too expensive → FAILED INSUFFICIENT_FUNDS', `status ${poor.status} → ${poorOrder?.status}/${poorOrder?.failReason}`);
   const me3 = await req('/api/me', { token });
   check(me3.data?.player?.money === 280, 'wallet unchanged after failed order', `money ${me3.data?.player?.money}`);
+
+  // 9b. skins: buy through Step Functions, equip, refuse unowned, then rename the player
+  const skinBuy = await req('/api/shop/buy', { method: 'POST', token, body: { itemId: 'skin-hoc-tro', qty: 1 } });
+  let skinOrder = null;
+  for (let i = 0; i < 25; i += 1) {
+    await sleep(800);
+    const o = await req(`/api/orders/${encodeURIComponent(skinBuy.data?.orderId)}`, { token });
+    skinOrder = o.data;
+    if (skinOrder?.status && skinOrder.status !== 'PENDING') break;
+  }
+  check(skinOrder?.status === 'COMPLETED', 'skin purchase reaches COMPLETED', `status ${skinOrder?.status} ${skinOrder?.failReason || ''}`);
+  const me4 = await req('/api/me', { token });
+  const ownsSkin = (me4.data?.inventory || []).some((i) => i.itemId === 'skin-hoc-tro' && i.qty >= 1);
+  check(me4.data?.player?.money === 160 && ownsSkin && me4.data?.player?.equippedSkin === 'skin-mac-dinh', 'wallet -120$, skin in inventory, default skin equipped', `money ${me4.data?.player?.money}`);
+  const equip = await req('/api/me/equip', { method: 'POST', token, body: { itemId: 'skin-hoc-tro' } });
+  check(equip.status === 200 && equip.data?.equippedSkin === 'skin-hoc-tro', 'POST /api/me/equip → wears the bought skin');
+  const me5 = await req('/api/me', { token });
+  check(me5.data?.player?.equippedSkin === 'skin-hoc-tro', 'GET /api/me keeps the equipped skin');
+  const unowned = await req('/api/me/equip', { method: 'POST', token, body: { itemId: 'skin-tham-tu' } });
+  check(unowned.status === 403 && unowned.data?.error === 'NOT_OWNED', 'equipping an unowned skin → 403 NOT_OWNED', `status ${unowned.status}`);
+  const equipDefault = await req('/api/me/equip', { method: 'POST', token, body: { itemId: 'skin-mac-dinh' } });
+  check(equipDefault.status === 200 && equipDefault.data?.equippedSkin === 'skin-mac-dinh', 'free default skin can always be worn');
+  const rename = await req('/api/me/profile', { method: 'POST', token, body: { name: ` Học Sinh ${runId} ` } });
+  check(rename.status === 200 && rename.data?.name === `Học Sinh ${runId}`, 'POST /api/me/profile renames the player', rename.data?.name);
+  const badName = await req('/api/me/profile', { method: 'POST', token, body: { name: 'x' } });
+  check(badName.status === 400 && badName.data?.error === 'BAD_NAME', 'too-short name → 400 BAD_NAME', `status ${badName.status}`);
+  const me6 = await req('/api/me', { token });
+  check(me6.data?.player?.name === `Học Sinh ${runId}`, 'GET /api/me returns the new name');
 
   // 10. leaderboard submit + read
   const score = 100 + Math.floor(Math.random() * 50);

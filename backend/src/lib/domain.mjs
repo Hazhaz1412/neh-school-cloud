@@ -4,6 +4,8 @@
 export const ROOM_ID = 'san-xuong';
 export const START_MONEY = 300;
 export const MAX_CHAT_LENGTH = 280;
+// The free skin every player owns; bought skins live in the shop with kind 'skin'.
+export const DEFAULT_SKIN = 'skin-mac-dinh';
 
 // Metric larger number = better, or lower = better (times). `max` bounds input.
 export const BOARDS = {

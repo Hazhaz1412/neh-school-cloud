@@ -51,8 +51,30 @@ aws logs describe-log-groups --log-group-name-prefix /aws/lambda/neh- --query 'l
 ## 5. Tích hợp game
 
 ```sh
-cd /home/huan/Coding/game_kltn/NEH-School
-godot --headless --path . --script tools/validate_cloud.gd   # PASS hết
+cd ~/Coding/neh-school/test-neh-school
+godot --headless --path . --script tools/validate_cloud.gd          # PASS hết (tài khoản, tiệm, skin, /api/server)
+godot --headless --path . --script tools/validate_online_play.gd    # 2 client + máy chủ game local
+NEH_ONLINE_HOST=13.215.43.186 NEH_ONLINE_PORT=7777 \
+  godot --headless --path . --script tools/validate_online_play.gd  # 2 client + máy chủ EC2 thật
+```
+
+## 5b. Máy chủ game Godot (EC2)
+
+```sh
+export AWS_PROFILE=astrialtech AWS_DEFAULT_REGION=ap-southeast-1
+aws ec2 describe-instances --filters Name=tag:neh-role,Values=game-server \
+  --query 'Reservations[].Instances[].[InstanceId,State.Name,PublicIpAddress,InstanceType]' --output text
+curl -s $SITE/api/server                                      # state running|stopped + host:port
+# bật lại khi đã tự tắt:
+TOKEN=...   # Cognito access token (xem smoke.mjs) — POST cần JWT
+curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{}' $SITE/api/server/wake
+# SSM (không có SSH):
+INSTANCE=$(terraform -chdir=infra output -raw game_server_instance_id)
+aws ssm send-command --instance-ids $INSTANCE --document-name AWS-RunShellScript \
+  --parameters 'commands=["systemctl is-active neh-server","ss -lunp | grep 7777","cat /var/lib/neh-server/idle"]'
+# deploy bản game mới:
+#   (game repo) godot --headless --path . --export-release "Linux Server" build/server/NEH-School-Server.x86_64
+./scripts/deploy_server.sh ../test-neh-school
 ```
 
 ## 6. Chi phí
@@ -66,4 +88,6 @@ aws ce get-cost-and-usage --time-period Start=$(date -u +%Y-%m-01),End=$(date -u
 
 - Sửa Lambda → `node scripts/build.mjs && terraform -chdir=infra apply -auto-approve`
 - Sửa web → `./scripts/deploy_web.sh` (sync S3 + invalidate CloudFront)
+- Sửa game/scripts server → xuất lại preset "Linux Server" rồi `./scripts/deploy_server.sh ../test-neh-school`
+- Sửa Terraform EC2/user-data → `terraform -chdir=infra apply` (user-data đổi sẽ thay instance; artifact đã có trong S3 nên máy mới tự tải)
 - Sửa backend xong luôn chạy `npm test` trong `backend/`.

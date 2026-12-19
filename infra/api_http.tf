@@ -74,6 +74,7 @@ locals {
   http_functions = toset([
     "api-health", "api-shop", "api-news", "api-leaderboard", "api-me", "api-save",
     "api-score", "api-shop-buy", "api-orders", "api-chat", "api-presence", "api-telemetry", "api-admin", "api-rooms",
+    "api-server",
   ])
 
   http_routes = {
@@ -86,6 +87,8 @@ locals {
     telemetry    = { route_key = "POST /api/telemetry", lambda = "api-telemetry", auth = false }
     admin        = { route_key = "POST /api/admin/{proxy+}", lambda = "api-admin", auth = false }
     me           = { route_key = "GET /api/me", lambda = "api-me", auth = true }
+    me_equip     = { route_key = "POST /api/me/equip", lambda = "api-me", auth = true }
+    me_profile   = { route_key = "POST /api/me/profile", lambda = "api-me", auth = true }
     save_get     = { route_key = "GET /api/me/save", lambda = "api-save", auth = true }
     save_post    = { route_key = "POST /api/me/save", lambda = "api-save", auth = true }
     score        = { route_key = "POST /api/me/score", lambda = "api-score", auth = true }
@@ -99,6 +102,8 @@ locals {
     room_leave   = { route_key = "POST /api/rooms/{code}/leave", lambda = "api-rooms", auth = true }
     room_ready   = { route_key = "POST /api/rooms/{code}/ready", lambda = "api-rooms", auth = true }
     room_start   = { route_key = "POST /api/rooms/{code}/start", lambda = "api-rooms", auth = true }
+    server_get   = { route_key = "GET /api/server", lambda = "api-server", auth = false }
+    server_wake  = { route_key = "POST /api/server/wake", lambda = "api-server", auth = true }
   }
 }
 
