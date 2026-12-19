@@ -56,8 +56,9 @@ esac
 NOW=$(date +%s)
 AGE=$((NOW - VAL))
 if [ "$AGE" -ge $((IDLE_MINUTES * 60)) ]; then
-  logger -t neh-idle "no players for $AGE s - stopping game server"
-  systemctl poweroff
+  logger -t neh-idle "no players for $AGE s - shutting down game server"
+  # systemctl poweroff did not halt this AL2023 instance from a oneshot unit; shutdown -h now does.
+  shutdown -h now
 fi
 IDLE
 sed -i "s#__IDLE__#$IDLE_MINUTES#g" /usr/local/bin/neh-idle-check.sh
