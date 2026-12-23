@@ -65,11 +65,12 @@ export AWS_PROFILE=astrialtech AWS_DEFAULT_REGION=ap-southeast-1
 aws ec2 describe-instances --filters Name=tag:neh-role,Values=game-server \
   --query 'Reservations[].Instances[].[InstanceId,State.Name,PublicIpAddress,InstanceType]' --output text
 curl -s $SITE/api/server                                      # state running|stopped + host:port
-# bật lại khi đã tự tắt:
+# bật lại khi đã tự tắt / chưa có máy (scale-to-zero, Lambda tự RunInstances):
 TOKEN=...   # Cognito access token (xem smoke.mjs) — POST cần JWT
 curl -s -X POST -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{}' $SITE/api/server/wake
 # SSM (không có SSH):
-INSTANCE=$(terraform -chdir=infra output -raw game_server_instance_id)
+INSTANCE=$(aws ec2 describe-instances --filters Name=tag:neh-role,Values=game-server \
+  Name=instance-state-name,Values=pending,running --query 'Reservations[].Instances[].InstanceId' --output text | awk '{print $1}')
 aws ssm send-command --instance-ids $INSTANCE --document-name AWS-RunShellScript \
   --parameters 'commands=["systemctl is-active neh-server","ss -lunp | grep 7777","cat /var/lib/neh-server/idle"]'
 # deploy bản game mới:

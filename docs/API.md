@@ -17,7 +17,7 @@ CloudFront chuyển nguyên mã 401/403/404 của API (đã bỏ trang lỗi SPA
 | GET | `/leaderboard?board=night1:speed&limit=20` | Top người chơi; kèm `boards` (nhãn + đơn vị). Board: `night1:speed`, `night0:speed`, `chess:wins`, `caro:wins` |
 | GET | `/chat?limit=30&room=CODE` | Lịch sử chat sân trường (`room` trống) hoặc chat phòng |
 | GET | `/presence` | `{online}` — số kết nối WebSocket đang mở |
-| GET | `/server` | `{ok, state, host, port, instanceId}` — state: `running|stopped|booting|stopping|not_found`; địa chỉ máy chủ game Godot (UDP ENet) |
+| GET | `/server` | `{ok, state, host, port, instanceId}` — state: `running|booting|stopping|stopped` (`stopped` khi chưa có máy/chưa bật); `host` là public IP hiện tại của máy chủ game Godot (UDP ENet), rỗng nếu chưa có máy |
 | POST | `/telemetry` | `{event, data?, clientTime?}` → SQS (202). `event` khớp `^[a-z][a-z0-9_.-]{2,39}$` |
 
 ## Cần đăng nhập (JWT)
@@ -27,7 +27,7 @@ CloudFront chuyển nguyên mã 401/403/404 của API (đã bỏ trang lỗi SPA
 | GET | `/me` | Hồ sơ + ví + túi đồ (gồm skin đã mua) + `player.equippedSkin` + điểm. Lần đầu tự tạo player (ví 300$). |
 | POST | `/me/equip` | `{itemId}` — mặc một skin đã mua (hoặc `skin-mac-dinh` miễn phí). Chưa sở hữu → 403 `NOT_OWNED`; không phải skin → 404 `NOT_A_SKIN`. Trả `{ok, equippedSkin}`. |
 | POST | `/me/profile` | `{name}` (2–24 ký tự) → đổi tên hiển thị trong sảnh và trên đầu nhân vật. Lỗi 400 `BAD_NAME`. Trả `{ok, name}`. |
-| POST | `/server/wake` | Bật EC2 game server nếu đang tắt → 202 `{ok, state:"booting", host, port}`; đang chạy → 200. |
+| POST | `/server/wake` | Tạo máy EC2 từ launch template nếu chưa có (hoặc start nếu đang stopped) → 202 `{ok, state:"booting", host, port}`; đang chạy → 200. Nhiều request đồng thời chỉ tạo 1 máy (khoá DynamoDB `neh-locks`). |
 | GET | `/me/save` | Bản lưu mây `{version, save, chapter, updatedAt}` |
 | POST | `/me/save` | `{save, chapter?, version?}` → ghi bản lưu mới, `version` tăng 1. Nếu gửi `version` cũ → 409 `VERSION_CONFLICT` |
 | POST | `/me/score` | `{board, score, meta?}` → chỉ lưu nếu tốt hơn kỷ lục cũ: `{improved, best, rank}` |

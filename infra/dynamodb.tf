@@ -208,3 +208,23 @@ resource "aws_dynamodb_table" "rooms" {
 
   tags = { Name = local.tables.rooms }
 }
+
+# Short-lived locks (TTL). Used by the game-server wake Lambda so two simultaneous players
+# cannot both launch an EC2 instance when the scale-to-zero server is down.
+resource "aws_dynamodb_table" "locks" {
+  name         = "neh-locks"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "id"
+
+  attribute {
+    name = "id"
+    type = "S"
+  }
+
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
+  }
+
+  tags = { Name = "neh-locks" }
+}

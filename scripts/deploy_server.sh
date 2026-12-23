@@ -16,7 +16,31 @@ if [ ! -f "$BUILD/NEH-School-Server.x86_64" ]; then
   exit 1
 fi
 BUCKET=$(terraform -chdir=infra output -raw game_artifacts_bucket)
-INSTANCE=$(terraform -chdir=infra output -raw game_server_instance_id)
+# The game server is scale-to-zero: there may be no instance at all. Ask the wake Lambda to
+# launch one from the launch template, then wait for it to appear and finish booting.
+find_instance() {
+  aws ec2 describe-instances \
+    --filters Name=tag:neh-role,Values=game-server Name=instance-state-name,Values=pending,running,stopping,stopped \
+    --query 'Reservations[].Instances[].InstanceId' --output text 2>/dev/null | awk '{print $1}'
+}
+INSTANCE=$(find_instance)
+if [ -z "$INSTANCE" ]; then
+  echo "no game server instance — asking neh-school-api-server to launch one…"
+  aws lambda invoke --function-name neh-school-api-server \
+    --payload '{"requestContext":{"http":{"method":"POST"}}}' \
+    --cli-binary-format raw-in-base64-out /tmp/neh-wake.json >/dev/null
+  for i in $(seq 1 30); do
+    sleep 4
+    INSTANCE=$(find_instance)
+    [ -n "$INSTANCE" ] && break
+  done
+fi
+[ -n "$INSTANCE" ] || { echo "game server did not launch" >&2; exit 1; }
+STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE" --query 'Reservations[0].Instances[0].State.Name' --output text)
+if [ "$STATE" != "running" ]; then
+  aws ec2 wait instance-running --instance-ids "$INSTANCE"
+fi
+echo "instance $INSTANCE running"
 echo "packing $BUILD -> /tmp/neh-server.tar.gz"
 tar -czf /tmp/neh-server.tar.gz -C "$BUILD" .
 ls -lh /tmp/neh-server.tar.gz

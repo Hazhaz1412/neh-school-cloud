@@ -10,7 +10,7 @@ control plane tính 0.10 USD/giờ).
 
 - Trang show-tech: `https://<cloudfront-domain>/` (link lấy từ `terraform output site_url`)
 - Tài khoản AWS: `227281812960` (astrialtech), region `ap-southeast-1`, gói FREE (credit hết hạn 2027-04-14)
-- Serverless chính: 26 Lambda Node 22 arm64; 11 bảng DynamoDB on-demand; ~8 USD/tháng có WAF. EC2 chỉ cho máy chủ game `t3.small` + Elastic IP (~0.02 USD/giờ khi bật; tự tắt sau 15 phút không có người, bật lại bằng `/api/server/wake`).
+- Serverless chính: 26 Lambda Node 22 arm64; 11 bảng DynamoDB on-demand; ~8 USD/tháng có WAF. EC2 chỉ cho máy chủ game `t3.small` (scale-to-zero: Lambda tạo máy từ launch template khi có người bấm tạo/vào phòng qua `/api/server/wake`, máy tự **terminate** sau 5 phút vắng người — lúc rảnh tốn 0 USD, không còn EBS/EIP).
 
 Tài liệu: [kiến trúc](docs/ARCHITECTURE.md) · [API](docs/API.md) · [EKS + autoscaling](docs/EKS.md) · [CI/CD + tự dọn](docs/CICD.md) · [kế hoạch](docs/PLAN.md) · [checklist kiểm tra](docs/CHECKLIST.md)
 
@@ -104,9 +104,9 @@ chặn skin chưa mua / đổi tên, bảng xếp hạng, WebSocket chat, teleme
 snapshot S3/CloudFront.
 
 CI/CD: push `main` (hoặc Actions → *Deploy cloud stack*) sẽ build Lambda + `terraform apply` + seed + health check.
-Game server do workflow *Deploy game server* bên repo game đẩy build qua S3 + SSM; máy tự stop sau
+Game server do workflow *Deploy game server* bên repo game đẩy build qua S3 + SSM; máy tự **terminate** sau
 **5 phút** vắng người (`game_server_idle_minutes = 5`), người đầu tiên bấm tạo/tìm/vào phòng sẽ gọi
-Lambda `POST /api/server/wake` để bật máy chủ. Chi tiết: [docs/CICD.md](docs/CICD.md).
+Lambda `POST /api/server/wake` để tạo máy mới từ launch template (scale-to-zero). Chi tiết: [docs/CICD.md](docs/CICD.md).
 
 Tầng EKS: `./scripts/eks_up.sh` tự chạy `backend/tools/eks_smoke.mjs` (14 checks: health, đọc DynamoDB,
 Cognito JWT, rename, equip, chặn skin chưa mua). Scale demo: `node backend/tools/eks_load.mjs
@@ -130,6 +130,6 @@ terraform -chdir=infra/bootstrap destroy
 - Không có mật khẩu/khoá nào trong repo; `adminKey` sinh ngẫu nhiên và nằm ở Secrets Manager.
 - Không có tên miền riêng: dùng domain CloudFront; gắn domain riêng chỉ cần thêm ACM (us-east-1) + Route 53 alias.
 - Không dùng SES (`enable_ses=false`), không dùng KMS CMK (mã hoá mặc định của AWS).
-- EC2 chỉ có đúng 1 máy `t3.small` chạy Godot headless (UDP 7777 qua Elastic IP, không mở SSH — vào bằng SSM);
-  `terraform destroy` xoá cả máy lẫn EIP. Máy tự tắt sau `game_server_idle_minutes` (mặc định 15) phút vắng người.
+- EC2 có nhiều nhất 1 máy `t3.small` chạy Godot headless (UDP 7777, public IP động đọc từ `/api/server`, không mở SSH — vào bằng SSM);
+  `terraform destroy` xoá launch template + Security Group. Máy tự terminate sau `game_server_idle_minutes` (mặc định 5) phút vắng người.
 - Xem [docs/PLAN.md](docs/PLAN.md) để biết việc đã làm và lý do từng quyết định.

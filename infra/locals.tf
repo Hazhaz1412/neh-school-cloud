@@ -49,9 +49,13 @@ locals {
     STATE_MACHINE_ARN   = aws_sfn_state_machine.checkout.arn
     ADMIN_SECRET_ARN    = aws_secretsmanager_secret.admin.arn
     ALERT_TOPIC_ARN     = aws_sns_topic.alerts.arn
-    GAME_SERVER_HOST    = aws_eip.game_server.public_ip
-    GAME_SERVER_PORT    = tostring(var.game_server_port)
-    GAME_SERVER_TAG_KEY = "neh-role"
-    GAME_SERVER_TAG_VALUE = "game-server"
+    # The game server is launched on demand from this template and terminated when idle;
+    # its public IP is read from the instance, not from a fixed Elastic IP.
+    GAME_SERVER_PORT        = tostring(var.game_server_port)
+    GAME_SERVER_TAG_KEY    = "neh-role"
+    GAME_SERVER_TAG_VALUE  = "game-server"
+    GAME_SERVER_LT_ID      = aws_launch_template.game_server.id
+    GAME_SERVER_LT_VERSION = "$Default"
+    SERVER_LOCK_TABLE      = aws_dynamodb_table.locks.name
   }
 }

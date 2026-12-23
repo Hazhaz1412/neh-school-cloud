@@ -276,8 +276,39 @@ data "aws_iam_policy_document" "lambda_server" {
   statement {
     sid       = "StartGameServer"
     effect    = "Allow"
-    actions   = ["ec2:StartInstances"]
-    resources = [aws_instance.game_server.arn]
+    actions   = ["ec2:StartInstances", "ec2:StopInstances"]
+    resources = ["arn:aws:ec2:${var.aws_region}:${local.account_id}:instance/*"]
+  }
+  statement {
+    sid     = "CreateGameServer"
+    effect  = "Allow"
+    actions = ["ec2:RunInstances", "ec2:CreateTags"]
+    resources = [
+      "arn:aws:ec2:${var.aws_region}:${local.account_id}:launch-template/*",
+      "arn:aws:ec2:${var.aws_region}:${local.account_id}:instance/*",
+      "arn:aws:ec2:${var.aws_region}:${local.account_id}:volume/*",
+      "arn:aws:ec2:${var.aws_region}:${local.account_id}:network-interface/*",
+      "arn:aws:ec2:${var.aws_region}:${local.account_id}:security-group/*",
+      "arn:aws:ec2:${var.aws_region}:${local.account_id}:subnet/*",
+      "arn:aws:ec2:${var.aws_region}:${local.account_id}:image/*",
+    ]
+  }
+  statement {
+    sid       = "PassGameServerRole"
+    effect    = "Allow"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.game_server.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ec2.amazonaws.com"]
+    }
+  }
+  statement {
+    sid       = "WakeLock"
+    effect    = "Allow"
+    actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:DeleteItem", "dynamodb:UpdateItem"]
+    resources = [aws_dynamodb_table.locks.arn]
   }
 }
 
