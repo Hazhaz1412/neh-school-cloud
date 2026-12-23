@@ -291,6 +291,9 @@ data "aws_iam_policy_document" "lambda_server" {
       "arn:aws:ec2:${var.aws_region}:${local.account_id}:security-group/*",
       "arn:aws:ec2:${var.aws_region}:${local.account_id}:subnet/*",
       "arn:aws:ec2:${var.aws_region}:${local.account_id}:image/*",
+      # Public AMI looked up from SSM (arn:aws:ec2:<region>::image/ami-...)
+      "arn:aws:ec2:${var.aws_region}::image/*",
+      "arn:aws:ec2:${var.aws_region}:${local.account_id}:elastic-ip/*",
     ]
   }
   statement {
