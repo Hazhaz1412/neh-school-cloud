@@ -69,18 +69,14 @@ output "ws_endpoint_ssm_parameter" {
   value = aws_ssm_parameter.ws_endpoint.name
 }
 
-output "game_server_host" {
-  value       = aws_eip.game_server.public_ip
-  description = "Public host of the Godot Night 1 game server (UDP game_server_port)"
+output "game_server_launch_template" {
+  value       = aws_launch_template.game_server.id
+  description = "Launch template the wake Lambda uses to create the on-demand Godot game server"
 }
 
 output "game_server_port" {
   value       = var.game_server_port
   description = "UDP port of the Godot game server (ENet)"
-}
-
-output "game_server_instance_id" {
-  value = aws_instance.game_server.id
 }
 
 output "game_artifacts_bucket" {

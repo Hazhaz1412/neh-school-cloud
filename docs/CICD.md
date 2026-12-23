@@ -41,13 +41,15 @@ AWS_PROFILE=astrialtech terraform -chdir=infra/cicd apply -auto-approve
 
 - Game server ghi `/var/lib/neh-server/idle` (`busy` khi có người/đang trận, timestamp khi rảnh).
   Timer `neh-idle.timer` kiểm tra **mỗi 1 phút**; quá **5 phút** không ai chơi (biến
-  `game_server_idle_minutes = 5`) thì `poweroff` → EC2 instance **stop** (không tính giờ compute,
-  chỉ còn EIP ~0.005 USD/h).
-- Khi mở *Chơi mạng* mà máy chủ đang tắt, game **không tự bật** ngay: sảnh hiện nút và thông báo.
+  `game_server_idle_minutes = 5`) thì máy tắt hẳn → EC2 instance **terminate** (scale-to-zero:
+  không còn EBS, public IPv4 hay Elastic IP nào phải trả tiền lúc rảnh).
+- Khi mở *Chơi mạng* mà chưa có máy chủ, game **không tự bật** ngay: sảnh hiện nút và thông báo.
   Người đầu tiên bấm **TẠO PHÒNG MỚI / TÌM PHÒNG / VÀO BẰNG MÃ** → game gọi
-  `POST /api/server/wake` (API Gateway → Lambda `api-server`, đã xác thực Cognito) → Lambda gọi
-  `ec2:StartInstances` → game chờ tới khi `/api/server` báo `running` (~30–60 giây) rồi tự tạo/vào phòng.
-- Chơi xong, không còn ai kết nối: sau ~5 phút instance tự stop.
+  `POST /api/server/wake` (API Gateway → Lambda `api-server`, đã xác thực Cognito) → Lambda khoá
+  `neh-locks` rồi gọi `ec2:RunInstances` từ launch template `neh-school-game-server-*` → game chờ tới
+  khi `/api/server` báo `running` (~45–60 giây), đọc IP mới rồi tự tạo/vào phòng.
+- Chơi xong, không còn ai kết nối: sau ~5 phút instance tự terminate. Máy đang stopped từ trước thì
+  wake gọi `ec2:StartInstances` như cũ.
 
 ## Dọn toàn bộ tài nguyên
 

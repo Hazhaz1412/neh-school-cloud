@@ -116,30 +116,38 @@ resource "aws_security_group" "game_server" {
   tags = merge(local.tags, { Name = "${local.name_prefix}-game-server" })
 }
 
-resource "aws_eip" "game_server" {
-  domain = "vpc"
-  tags   = merge(local.tags, { Name = "${local.name_prefix}-game-server" })
-}
+# Scale-to-zero: no EC2 instance lives in Terraform state. The wake Lambda creates one from
+# this launch template on the first room action, and the game server terminates itself (not
+# stop) after `game_server_idle_minutes` without players, so idle costs nothing — a stopped
+# instance still paid for its EBS volume and public IPv4. The client reads the fresh public
+# IP from GET /api/server.
+resource "aws_launch_template" "game_server" {
+  name_prefix   = "${local.name_prefix}-game-server-"
+  image_id      = data.aws_ssm_parameter.al2023_x86_64.value
+  instance_type = var.game_server_instance_type
 
-resource "aws_instance" "game_server" {
-  ami                         = data.aws_ssm_parameter.al2023_x86_64.value
-  instance_type               = var.game_server_instance_type
-  subnet_id                   = sort(data.aws_subnets.default.ids)[0]
-  vpc_security_group_ids      = [aws_security_group.game_server.id]
-  iam_instance_profile        = aws_iam_instance_profile.game_server.name
-  associate_public_ip_address = true
+  iam_instance_profile {
+    name = aws_iam_instance_profile.game_server.name
+  }
 
-  # Auto-stopped by the idle timer, and poweroff stops the instance instead of terminating it.
-  instance_initiated_shutdown_behavior = "stop"
-  user_data_replace_on_change          = true
+  network_interfaces {
+    associate_public_ip_address = true
+    delete_on_termination       = true
+    security_groups             = [aws_security_group.game_server.id]
+    subnet_id                   = sort(data.aws_subnets.default.ids)[0]
+  }
 
-  user_data = templatefile("${path.module}/game_server_user_data.sh.tftpl", {
+  # The idle timer runs `shutdown -h now`; terminate makes the machine disappear so nothing
+  # (EBS, public IPv4) keeps billing while nobody plays.
+  instance_initiated_shutdown_behavior = "terminate"
+
+  user_data = base64encode(templatefile("${path.module}/game_server_user_data.sh.tftpl", {
     game_artifacts_bucket = aws_s3_bucket.game_artifacts.bucket
     aws_region            = var.aws_region
     api_url               = "https://${var.custom_domain}"
     game_server_port      = var.game_server_port
     idle_minutes          = var.game_server_idle_minutes
-  })
+  }))
 
   metadata_options {
     http_endpoint               = "enabled"
@@ -147,16 +155,30 @@ resource "aws_instance" "game_server" {
     http_put_response_hop_limit = 2
   }
 
-  root_block_device {
-    volume_size = 20
-    volume_type = "gp3"
-    encrypted   = true
+  block_device_mappings {
+    device_name = "/dev/xvda"
+    ebs {
+      volume_size           = 20
+      volume_type           = "gp3"
+      encrypted             = true
+      delete_on_termination = true
+    }
   }
 
-  tags = merge(local.tags, {
-    Name     = "${local.name_prefix}-game-server"
-    "neh-role" = "game-server"
-  })
+  tag_specifications {
+    resource_type = "instance"
+    tags = merge(local.tags, {
+      Name       = "${local.name_prefix}-game-server"
+      "neh-role" = "game-server"
+    })
+  }
+
+  tag_specifications {
+    resource_type = "volume"
+    tags          = merge(local.tags, { Name = "${local.name_prefix}-game-server" })
+  }
+
+  tags = merge(local.tags, { Name = "${local.name_prefix}-game-server" })
 
   depends_on = [
     aws_iam_role_policy_attachment.game_server_ssm,
@@ -171,7 +193,4 @@ resource "aws_ssm_parameter" "game_artifacts_bucket" {
   value = aws_s3_bucket.game_artifacts.bucket
 }
 
-resource "aws_eip_association" "game_server" {
-  instance_id   = aws_instance.game_server.id
-  allocation_id = aws_eip.game_server.id
-}
+
