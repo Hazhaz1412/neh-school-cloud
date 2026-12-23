@@ -64,8 +64,9 @@ async function acquireLock() {
     await ddb.send(new UpdateCommand({
       TableName: LOCK_TABLE,
       Key: { id: LOCK_ID },
-      UpdateExpression: 'SET owner = :o, expiresAt = :e',
+      UpdateExpression: 'SET #owner = :o, expiresAt = :e',
       ConditionExpression: 'expiresAt < :now',
+      ExpressionAttributeNames: { '#owner': 'owner' },
       ExpressionAttributeValues: { ':o': randomUUID(), ':e': now + Math.ceil(LOCK_TTL_MS / 1000), ':now': now },
     }));
     return true;
